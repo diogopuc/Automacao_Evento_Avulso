@@ -41,6 +41,7 @@ STATIC = {
         "logoPUCPRBranca.png", "favicon.png",
     )},
 }
+EXCEL_DIALOG = threading.Lock()
 
 
 def directories(config: dict) -> tuple[Path, Path]:
@@ -58,6 +59,38 @@ def excel_base(options: dict) -> Path:
     if base.suffix.lower() not in (".xlsx", ".xlsm") or not base.is_file():
         raise ValueError("Selecione um arquivo Excel existente (.xlsx ou .xlsm).")
     return base
+
+
+def select_excel_path(options: dict) -> str | None:
+    try:
+        import tkinter as tk
+        from tkinter import filedialog
+    except ImportError:
+        raise ValueError("O seletor de arquivos está indisponível. Digite ou cole o caminho da base Excel.") from None
+
+    if not EXCEL_DIALOG.acquire(blocking=False):
+        raise RuntimeError("Já existe uma janela de seleção de arquivo aberta.")
+    try:
+        path = options.get("excelPath")
+        current = ROOT / path.strip() if isinstance(path, str) and path.strip() else ROOT / "dados"
+        folder = current if current.is_dir() else current.parent
+        dialog = tk.Tk()
+        try:
+            dialog.withdraw()
+            dialog.attributes("-topmost", True)
+            selected = filedialog.askopenfilename(
+                parent=dialog,
+                title="Selecionar base Excel",
+                initialdir=str(folder if folder.is_dir() else ROOT),
+                filetypes=[("Planilhas Excel", ("*.xlsx", "*.xlsm"))],
+            )
+        finally:
+            dialog.destroy()
+        return str(excel_base({"excelPath": selected})) if selected else None
+    except tk.TclError:
+        raise ValueError("Não foi possível abrir o seletor. Digite ou cole o caminho da base Excel.") from None
+    finally:
+        EXCEL_DIALOG.release()
 
 
 def validate_source(options: dict) -> str:
@@ -273,6 +306,9 @@ class Handler(BaseHTTPRequestHandler):
                 return
             elif self.path == "/api/preview":
                 self._json(inspect_requests(options))
+                return
+            elif self.path == "/api/select-excel":
+                self._json({"excelPath": select_excel_path(options)})
                 return
             else:
                 self._json({"error": "Ação não encontrada."}, HTTPStatus.NOT_FOUND)

@@ -73,7 +73,10 @@
             <div class="fields" id="excel-fields">
               <div class="field">
                 <label for="excel-path">Caminho da base Excel</label>
-                <input id="excel-path" name="excelPath" spellcheck="false" required>
+                <div class="path-picker">
+                  <input id="excel-path" name="excelPath" spellcheck="false" required>
+                  <button type="button" id="select-excel" disabled>Selecionar arquivo</button>
+                </div>
               </div>
               <fieldset aria-describedby="coverage-help">
                 <legend>Cobertura da base <span class="optional">Opcional</span></legend>

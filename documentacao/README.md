@@ -10,7 +10,7 @@ Consulte [CHANGELOG.md](CHANGELOG.md) para o histórico de versões e [PADRAO_VI
 
 Com Python 3.11+ e as dependências de `desenvolvimento/requirements.txt` instaladas, abra `iniciar_web.cmd` na raiz. O navegador abre em `http://127.0.0.1:8080`. Mantenha o terminal aberto durante o uso. Para trocar a porta, execute `.\iniciar_web.cmd --port 8090`. As portas 3000 e 3001 são reservadas para outros projetos.
 
-Também é possível iniciar pela pasta `desenvolvimento` com `python -m app.web --port 8080 --open`. O servidor aceita conexões do próprio computador. A página usa os diretórios cadastrados no `config/config.json` e permite escolher Excel ou SQL Server, acompanhar ou cancelar a execução e baixar os relatórios. Use **Conferir solicitações** para ver a quantidade de planilhas e a prévia do mapeamento do primeiro arquivo. No modo Excel, informe um caminho para o arquivo existente no computador. Para SQL Server, configure o banco e as consultas como descrito abaixo.
+Também é possível iniciar pela pasta `desenvolvimento` com `python -m app.web --port 8080 --open`. O servidor aceita conexões do próprio computador. A página usa os diretórios cadastrados no `config/config.json` e permite escolher Excel ou SQL Server, acompanhar ou cancelar a execução e baixar os relatórios. Use **Conferir solicitações** para ver a quantidade de planilhas e a prévia do mapeamento do primeiro arquivo. No modo Excel, clique em **Selecionar arquivo** para escolher a planilha no Explorador ou cole o caminho no campo. Para SQL Server, configure o banco e as consultas como descrito abaixo.
 
 ### Executável para usuários
 

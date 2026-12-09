@@ -78,6 +78,7 @@ legend, .field label { font-size: .95rem; font-weight: 650; }
 .choice strong, .choice small { display: block; }
 .choice small { font-size: .875rem; color: var(--muted); }
 .field { display: grid; gap: .35rem; min-width: 0; }
+.path-picker { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .65rem; }
 .field input, .field select { color: var(--text); background: var(--surface); border: 1px solid var(--input-line); border-radius: .4rem; font: inherit; padding: .45rem .7rem; min-height: 2.75rem; min-width: 0; width: 100%; }
 .field select { appearance: none; padding-right: 2.2rem; background: linear-gradient(45deg, transparent 50%, #404040 50%) calc(100% - 17px) 50%/5px 5px no-repeat, linear-gradient(135deg, #404040 50%, transparent 50%) calc(100% - 12px) 50%/5px 5px no-repeat; }
 .optional { font-size: .875rem; font-weight: 400; color: var(--muted); margin-left: .4rem; }
@@ -146,7 +147,8 @@ pre { margin: 0; padding: 1rem 1.4rem; white-space: pre-wrap; overflow-wrap: any
 }
 @media (max-width: 35rem) {
   :root { --workspace-padding: 1rem; }
-  .choices { grid-template-columns: 1fr; }
+  .choices, .path-picker { grid-template-columns: 1fr; }
+  .path-picker button { justify-self: start; }
   .panel-heading, .panel-content, .quick-actions, form > .fields, summary, pre, .report-table th, .report-table td { padding-inline: 1rem; }
   .report-table th, .report-table td { overflow-wrap: anywhere; }
 }

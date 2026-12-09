@@ -72,7 +72,7 @@ function syncForm() {
   $('sql-hint').hidden = !sql;
   $('source-options').disabled = locked;
   $('profile').disabled = locked;
-  for (const id of ['excel-path', 'start', 'end']) $(id).disabled = sql || locked;
+  for (const id of ['excel-path', 'select-excel', 'start', 'end']) $(id).disabled = sql || locked;
   $('run').disabled = locked;
   $('validate').disabled = locked;
   $('validate').hidden = busy;
@@ -140,7 +140,7 @@ form.addEventListener('submit', (event) => {
   act('/api/run', Object.fromEntries(new FormData(form)));
 });
 $('cancel').addEventListener('click', () => act('/api/cancel', {}));
-async function inspect(path, renderResult) {
+async function inspect(path, renderResult, pendingMessage = 'Conferindo arquivos…') {
   if (!ready || writing || busy || disconnected) return;
   const payload = Object.fromEntries(new FormData(form));
   writing = true;
@@ -149,7 +149,7 @@ async function inspect(path, renderResult) {
   showError();
   const result = $('validation-result');
   $('mapping').hidden = true;
-  result.textContent = 'Conferindo arquivos…';
+  result.textContent = pendingMessage;
   result.hidden = false;
   try {
     renderResult(await request(path, payload));
@@ -162,6 +162,13 @@ async function inspect(path, renderResult) {
   }
 }
 
+$('select-excel').addEventListener('click', async () => {
+  await inspect('/api/select-excel', ({ excelPath }) => {
+    if (excelPath) $('excel-path').value = excelPath;
+    $('validation-result').hidden = true;
+  }, 'Aguardando a seleção da planilha na janela do Explorador.');
+  $('select-excel').focus();
+});
 $('validate').addEventListener('click', () => {
   if (!$('excel-path').reportValidity()) return;
   inspect('/api/validate-source', ({ message }) => { $('validation-result').textContent = message; });

@@ -1,8 +1,10 @@
 import io
 import json
 import threading
+import sys
 import time
 from datetime import date, time as clock_time
+from types import SimpleNamespace
 from unittest.mock import Mock
 from urllib.request import Request, urlopen
 
@@ -45,6 +47,12 @@ def test_web_runs_a_workbook_check_and_serves_both_reports(tmp_path, monkeypatch
     ])
     workbook.active.append(["123", date(2026, 12, 9), clock_time(9), clock_time(10), "Letiva", "Aula"])
     workbook.save(base)
+    dialog = Mock()
+    choose = Mock(side_effect=[base.as_posix(), ""])
+    monkeypatch.setitem(sys.modules, "tkinter", SimpleNamespace(
+        Tk=lambda: dialog, TclError=RuntimeError,
+        filedialog=SimpleNamespace(askopenfilename=choose),
+    ))
     config = {
         "input_directory": str(tmp_path), "output_directory": str(tmp_path / "resultados"),
         "source_folders": [{"name": source.name}],
@@ -67,7 +75,12 @@ def test_web_runs_a_workbook_check_and_serves_both_reports(tmp_path, monkeypatch
                 return response.read()
 
         try:
-            options = {"source": "excel", "profile": "teste", "excelPath": str(base),
+            selected = json.loads(request("/api/select-excel", {"excelPath": str(base.parent)}))
+            assert selected["excelPath"] == str(base)
+            assert choose.call_args.kwargs["initialdir"] == str(base.parent)
+            assert json.loads(request("/api/select-excel", selected))["excelPath"] is None
+            assert dialog.destroy.call_count == 2
+            options = {"source": "excel", "profile": "teste", **selected,
                        "start": "2026-12-08", "end": "2026-12-10"}
             assert json.loads(request("/api/config"))["profiles"][0]["id"] == "teste"
             assert "validada" in json.loads(request("/api/validate-source", options))["message"]

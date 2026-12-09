@@ -6,6 +6,12 @@ Este arquivo concentra as alterações funcionais do projeto. Use versionamento 
 - incremente o terceiro número para correções e ajustes sem mudança de escopo;
 - registre a versão mais recente no topo, com uma frase clara sobre o impacto da alteração.
 
+## v1.17.1 - 2026-12-09
+
+### Corrigido
+
+- O modo Excel permite escolher a base `.xlsx` ou `.xlsm` pelo seletor de arquivos, com preenchimento automático do caminho.
+
 ## v1.17.0 - 2026-12-09
 
 ### Alterado

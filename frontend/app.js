@@ -119,7 +119,6 @@ const filterFields = [
 ];
 const reportFilters = $('report-filters');
 const reportViewport = $('report-preview');
-const reportTopScroll = $('report-top-scroll');
 let filterColumns = [];
 let reportRows = [];
 
@@ -148,30 +147,11 @@ function applyReportFilters() {
   $('report-count').textContent = active.length
     ? `${visible.toLocaleString('pt-BR')} de ${reportRows.length.toLocaleString('pt-BR')} solicitações`
     : reportRows.length === 1 ? '1 solicitação' : `${reportRows.length.toLocaleString('pt-BR')} solicitações`;
-  resizeReportScrollbar();
 }
 
 reportFilters.addEventListener('input', applyReportFilters);
 reportFilters.addEventListener('submit', (event) => event.preventDefault());
 reportFilters.addEventListener('reset', () => requestAnimationFrame(applyReportFilters));
-
-function resizeReportScrollbar() {
-  const overflow = reportViewport.scrollWidth - reportViewport.clientWidth;
-  reportTopScroll.hidden = overflow <= 0;
-  if (reportTopScroll.hidden) return;
-  $('report-scroll-width').style.width = `${reportTopScroll.clientWidth + overflow}px`;
-  reportTopScroll.scrollLeft = reportViewport.scrollLeft;
-}
-
-reportTopScroll.addEventListener('scroll', () => {
-  if (!reportTopScroll.hidden) reportViewport.scrollLeft = reportTopScroll.scrollLeft;
-});
-reportViewport.addEventListener('scroll', () => {
-  reportTopScroll.scrollLeft = reportViewport.scrollLeft;
-});
-const reportResize = new ResizeObserver(resizeReportScrollbar);
-reportResize.observe(reportViewport);
-reportResize.observe(reportViewport.querySelector('table'));
 
 async function loadReport() {
   const revision = ++reportRevision;

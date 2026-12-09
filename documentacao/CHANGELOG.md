@@ -6,6 +6,12 @@ Este arquivo concentra as alterações funcionais do projeto. Use versionamento 
 - incremente o terceiro número para correções e ajustes sem mudança de escopo;
 - registre a versão mais recente no topo, com uma frase clara sobre o impacto da alteração.
 
+## v1.19.1 - 2026-12-09
+
+### Alterado
+
+- A barra de rolagem horizontal da tabela de Relatórios fica na base da tabela.
+
 ## v1.19.0 - 2026-12-09
 
 ### Adicionado

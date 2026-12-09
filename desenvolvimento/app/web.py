@@ -181,8 +181,8 @@ class Execution:
         input_dir, output_dir = directories(config)
         profile = selected_profile(config, options)
         source = options.get("source")
-        if source not in ("sql", "excel"):
-            raise ValueError("Selecione a fonte da agenda.")
+        if source not in ("sql", "excel", "letivas"):
+            raise ValueError("Selecione o modo de verificação.")
         base, coverage = None, None
         if source == "excel":
             base = excel_base(options)

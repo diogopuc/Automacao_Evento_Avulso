@@ -37,3 +37,13 @@ def test_overlapping_requests_conflict_even_without_base_coverage():
     assert first.result_message.startswith("Conflito")
     assert second.result_message.startswith("Conflito")
     assert len(details) == 2
+
+
+def test_failed_agenda_preserves_internal_conflicts_without_confirming_absence():
+    first = request(time(8), time(10))
+    second = request(time(9), time(11))
+    unrelated = request(time(11), time(12))
+    details = check_conflicts([first, second, unrelated], None, None, "agenda indisponível")
+    assert len(details) == 2
+    assert first.result_type == second.result_type == "Evento avulso"
+    assert unrelated.result_message == "Não verificado - agenda indisponível."

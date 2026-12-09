@@ -11,11 +11,11 @@ from .orchestrator import Processor
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Verifica Eventos Avulsos com a agenda do Excel ou do SQL Server.")
+    parser = argparse.ArgumentParser(description="Compara solicitações letivas entre si ou também com a agenda docente.")
     parser.add_argument("--entrada", required=True)
     parser.add_argument("--saida", required=True)
     parser.add_argument("--perfil", default="novo_evento_avulso")
-    parser.add_argument("--fonte", choices=("excel", "sql"), default="excel")
+    parser.add_argument("--fonte", choices=("excel", "sql", "letivas"), default="excel")
     parser.add_argument("--arquivo-dw", type=Path)
     parser.add_argument("--cobertura-inicio")
     parser.add_argument("--cobertura-fim")

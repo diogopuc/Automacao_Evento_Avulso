@@ -35,11 +35,14 @@ class Processor:
         from .config import source_folders
 
         execution_id = str(uuid4())
-        if source not in ("excel", "sql"):
-            raise ValueError("Escolha Excel ou SQL Server como fonte da agenda.")
+        if source not in ("excel", "sql", "letivas"):
+            raise ValueError("Escolha Excel, SQL Server ou Somente letivas.")
         if source == "excel" and (dw_file is None or not dw_file.is_file()):
             raise ValueError("Selecione a base Excel exportada da view.")
-        source_label = "SQL Server · Agenda Docente" if source == "sql" else f"Arquivo exportado da view: {dw_file.name}"
+        internal_only = source == "letivas"
+        source_label = "Somente solicitações letivas" if internal_only else "SQL Server · Agenda Docente"
+        if source == "excel":
+            source_label = f"Arquivo exportado da view: {dw_file.name}"
         summary = RunSummary(execution_id, datetime.now().isoformat(timespec="seconds"), source_label)
         folders = source_folders(self.config)
         if not output_is_safe(output_dir, input_dir, folders):
@@ -93,7 +96,9 @@ class Processor:
                 if not record.issues
                 for day in (record.activity_date - timedelta(days=1), record.activity_date, record.activity_date + timedelta(days=1))
             }
-            if not wanted_keys:
+            if internal_only:
+                self._stage("Comparação entre solicitações letivas", 70)
+            elif not wanted_keys:
                 self._stage("Consulta de agenda dispensada", 70, "não há Evento Avulso válido para comparar")
             elif source == "sql":
                 self._stage("Consultando o Agenda Docente", 55)
@@ -130,17 +135,21 @@ class Processor:
 
         self._stage("Verificando conflitos", 75)
         token.raise_if_cancelled()
-        details = check_conflicts(records, activities, coverage, failed)
-        self._stage("Validando intrajornada e interjornada", 82)
-        check_rest_rules(records, activities, coverage, failed)
+        details = check_conflicts(records, activities, coverage, failed, internal_only=internal_only)
+        if internal_only:
+            for record in records:
+                record.intrajornada_message = record.interjornada_message = "Não verificado - modo Somente letivas."
+        else:
+            self._stage("Validando intrajornada e interjornada", 82)
+            check_rest_rules(records, activities, coverage, failed)
         summary.conflicts = sum(record.result_message.startswith("Conflito") for record in records)
-        summary.no_conflicts = sum(record.result_message == "Sem conflito." for record in records)
+        summary.no_conflicts = sum(record.result_message.startswith("Sem conflito") for record in records)
         summary.not_verified = len(records) - summary.conflicts - summary.no_conflicts
         summary.conflict_occurrences = len(details)
         summary.intra_irregular = sum(r.intrajornada_message.startswith("Não conforme") for r in records)
         summary.inter_irregular = sum(r.interjornada_message.startswith("Não conforme") for r in records)
         summary.rest_not_verified = sum(r.intrajornada_message.startswith("Não verificado") or r.interjornada_message.startswith("Não verificado") for r in records)
-        if issues or summary.not_verified or summary.intra_irregular or summary.inter_irregular or summary.rest_not_verified:
+        if issues or summary.not_verified or summary.intra_irregular or summary.inter_irregular or (summary.rest_not_verified and not internal_only):
             summary.status = "Concluído com pendências"
         self._stage("Gerando relatório", 90)
         token.raise_if_cancelled()

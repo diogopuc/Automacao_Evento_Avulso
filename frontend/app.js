@@ -86,17 +86,21 @@ function showError(message = '') {
 }
 
 function syncForm() {
-  const sql = form.elements.source.value === 'sql';
+  const source = form.elements.source.value;
+  const excel = source === 'excel';
+  const sql = source === 'sql';
+  const internal = source === 'letivas';
   const locked = !ready || busy || writing || disconnected;
-  $('excel-fields').hidden = sql;
+  $('excel-fields').hidden = !excel;
   $('sql-hint').hidden = !sql;
+  $('letivas-hint').hidden = !internal;
   $('source-options').disabled = locked;
   $('profile').disabled = locked;
-  for (const id of ['excel-path', 'select-excel', 'start', 'end']) $(id).disabled = sql || locked;
+  for (const id of ['excel-path', 'select-excel', 'start', 'end']) $(id).disabled = !excel || locked;
   $('run').disabled = locked;
   $('follow-run').hidden = !busy;
   $('validate').disabled = locked;
-  $('validate').hidden = busy;
+  $('validate').hidden = busy || internal;
   $('preview').disabled = locked;
   $('preview').hidden = busy;
   $('validate').textContent = sql ? 'Testar conexão e consultas' : 'Validar base';
@@ -400,7 +404,7 @@ async function poll() {
       const config = await request('/api/config');
       if (!config.profiles.length) throw new Error('Cadastre um perfil de template em config/config.json.');
       $('profile').replaceChildren(...config.profiles.map((profile) => new Option(profile.name, profile.id)));
-      form.elements.source.value = config.source === 'sql' ? 'sql' : 'excel';
+      form.elements.source.value = ['sql', 'letivas'].includes(config.source) ? config.source : 'excel';
       $('excel-path').value = config.excelPath;
       available = config.reports;
       ready = true;

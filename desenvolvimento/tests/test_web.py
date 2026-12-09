@@ -90,14 +90,18 @@ def test_web_runs_a_workbook_check_and_serves_both_reports(tmp_path, monkeypatch
             assert preview["count"] == 1
             assert preview["file"] == "solicitacoes.xlsx"
             assert preview["mapping"]["inicio"] == "C - Início"
-            request("/api/run", options)
-            deadline = time.monotonic() + 6
-            while time.monotonic() < deadline:
-                state = json.loads(request("/api/state"))
-                if state["status"] not in ("running", "cancelling"):
-                    break
-                time.sleep(0.03)
-            assert state["status"] == "completed", state
+            def run_and_wait(options):
+                request("/api/run", options)
+                deadline = time.monotonic() + 6
+                while time.monotonic() < deadline:
+                    state = json.loads(request("/api/state"))
+                    if state["status"] == "completed":
+                        return state
+                    assert state["status"] in ("running", "cancelling"), state
+                    time.sleep(0.03)
+                raise AssertionError("A verificação não terminou dentro do prazo.")
+
+            state = run_and_wait(options)
             assert state["summary"]["conflicts"] == 1
             workbook = load_workbook(io.BytesIO(request("/api/reports/letivas")))
             assert workbook.sheetnames == ["Letivas"]
@@ -112,6 +116,21 @@ def test_web_runs_a_workbook_check_and_serves_both_reports(tmp_path, monkeypatch
             workbook = load_workbook(io.BytesIO(request("/api/reports/detalhes")))
             assert "Detalhamento de conflitos" in workbook.sheetnames
             workbook.close()
+
+            workbook = load_workbook(source / "solicitacoes.xlsx")
+            workbook.active.append(["123", date(2026, 12, 9), clock_time(9), clock_time(11)])
+            workbook.active.append(["123", date(2026, 12, 9), clock_time(11), clock_time(12)])
+            workbook.save(source / "solicitacoes.xlsx")
+            workbook.close()
+            state = run_and_wait({"source": "letivas", "profile": "teste"})
+            assert state["summary"]["conflicts"] == 2
+            assert state["summary"]["no_conflicts"] == 31
+            assert state["summary"]["not_verified"] == 0
+            report = json.loads(request("/api/reports/letivas/preview"))
+            result_column = report["columns"].index("Resultado da verificação")
+            assert "solicitacoes.xlsx" in report["rows"][0][result_column]
+            assert "linha 33" in report["rows"][0][result_column]
+            assert report["rows"][-1][result_column].startswith("Sem conflito - entre as solicitações")
         finally:
             server.shutdown()
             thread.join()

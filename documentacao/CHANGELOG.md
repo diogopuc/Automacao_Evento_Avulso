@@ -6,6 +6,16 @@ Este arquivo concentra as alterações funcionais do projeto. O lançamento da i
 - incremente o terceiro número para correções e ajustes sem mudança de escopo;
 - registre a versão mais recente no topo, com uma frase clara sobre o impacto da alteração.
 
+## v2.4.0 - 2026-12-09
+
+### Adicionado
+
+- Modo **Somente letivas** para identificar sobreposições de horários nas solicitações do mesmo docente e data, inclusive entre linhas da mesma planilha.
+
+### Corrigido
+
+- Conflitos confirmados entre solicitações continuam no relatório quando a agenda docente está indisponível. O resultado identifica o arquivo, a aba e a linha da outra solicitação.
+
 ## v2.3.2 - 2026-12-09
 
 ### Alterado

@@ -1,6 +1,12 @@
 {
   "input_directory": "",
   "output_directory": "",
+  "sql_server": {
+    "server": "",
+    "database": "",
+    "authentication": "windows",
+    "views": []
+  },
   "source_folders": [
     {"name": "1. LETIVA", "enabled": true},
     {"name": "3. LETIVA - Anterior_Maio.25", "enabled": true}

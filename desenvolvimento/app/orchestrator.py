@@ -13,6 +13,7 @@ from .models import CancelledError, CancellationToken, Coverage, RunSummary
 from .profiles import Profile
 from .reader import read_requests
 from .rest_rules import check_rest_rules
+from .sql_source import load_sql_activities
 
 
 class Processor:
@@ -30,11 +31,16 @@ class Processor:
 
         return validate_input_directory(input_dir, source_folders(self.config))
 
-    def run(self, input_dir: Path, output_dir: Path, profile: Profile, dw_file: Path, coverage: Coverage | None, token: CancellationToken) -> Path:
+    def run(self, input_dir: Path, output_dir: Path, profile: Profile, dw_file: Path | None, coverage: Coverage | None, token: CancellationToken, *, source: str = "excel") -> Path:
         from .config import source_folders
 
         execution_id = str(uuid4())
-        summary = RunSummary(execution_id, datetime.now().isoformat(timespec="seconds"), f"Arquivo exportado da view: {dw_file.name}")
+        if source not in ("excel", "sql"):
+            raise ValueError("Escolha Excel ou SQL Server como fonte da agenda.")
+        if source == "excel" and (dw_file is None or not dw_file.is_file()):
+            raise ValueError("Selecione a base Excel exportada da view.")
+        source_label = "SQL Server · views do Agenda Docente" if source == "sql" else f"Arquivo exportado da view: {dw_file.name}"
+        summary = RunSummary(execution_id, datetime.now().isoformat(timespec="seconds"), source_label)
         folders = source_folders(self.config)
         if not output_is_safe(output_dir, input_dir, folders):
             raise ValueError("A pasta de saída não pode ficar dentro de uma pasta de origem habilitada.")
@@ -42,8 +48,6 @@ class Processor:
         found, missing = self.validate(input_dir)
         if not found:
             raise ValueError("Nenhuma pasta de origem habilitada foi encontrada.")
-        if not dw_file.is_file():
-            raise ValueError("Selecione o arquivo Excel base_dw.xlsx exportado da view.")
 
         issues = [["Pasta ausente", folder.name, "Pasta habilitada não encontrada"] for folder in missing]
         file_rows: list[list[object]] = []
@@ -90,7 +94,15 @@ class Processor:
                 for day in (record.activity_date - timedelta(days=1), record.activity_date, record.activity_date + timedelta(days=1))
             }
             if not wanted_keys:
-                self._stage("Arquivo da view não será carregado", 70, "não há Evento Avulso válido para comparar")
+                self._stage("Consulta de agenda dispensada", 70, "não há Evento Avulso válido para comparar")
+            elif source == "sql":
+                self._stage("Consultando views do Agenda Docente", 55)
+                activities = load_sql_activities(
+                    self.config.get("sql_server", {}), wanted_keys, token,
+                    lambda done, total: self._stage("Consultando views do Agenda Docente", 55 + int(done / total * 15), f"{done} de {total} lotes"),
+                )
+                days = [day for _, day in wanted_keys]
+                coverage = Coverage(True, min(days), max(days))
             else:
                 self._stage("Carregando arquivo exportado da view", 55, dw_file.name)
                 activities = load_dw_export(
@@ -107,10 +119,10 @@ class Processor:
             self.logger.info("Cancelamento confirmado durante a leitura do arquivo da view.")
             raise
         except Exception as exc:
-            failed = f"falha ao carregar o arquivo da view: {exc}"
+            failed = f"falha ao consultar a fonte da agenda: {exc}"
             summary.status = "Concluído com pendências"
-            issues.append(["Arquivo da view", dw_file.name, failed])
-            self.logger.exception("Falha ao carregar o arquivo da view")
+            issues.append(["Fonte da agenda", source_label, failed])
+            self.logger.error("Falha ao consultar a fonte da agenda: %s", failed)
 
         if missing or summary.files_with_error:
             reason = "há pastas de origem ausentes ou arquivos não processados; a verificação pode estar incompleta"

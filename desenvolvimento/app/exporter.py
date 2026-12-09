@@ -36,7 +36,9 @@ def _write_sheet(workbook: Workbook, title: str, records: list[RequestRecord]) -
         cell.fill = HEADER
         cell.font = WHITE
     for record in records:
-        ws.append([safe_text(record.values.get(header, "")) for header in data_headers] + [record.result_type, record.result_message, record.intrajornada_message, record.interjornada_message])
+        values = [record.values.get(header, "") for header in data_headers]
+        values.extend((record.result_type, record.result_message, record.intrajornada_message, record.interjornada_message))
+        ws.append([safe_text(value) for value in values])
     ws.freeze_panes = "A2"
     for row in range(2, ws.max_row + 1):
         for header in (RESULT_TYPE, RESULT_MESSAGE, INTRAJORNADA, INTERJORNADA):
@@ -95,7 +97,7 @@ def _simple_table(workbook: Workbook, title: str, headers: list[str], rows: list
         cell.fill = HEADER
         cell.font = WHITE
     for row in rows:
-        ws.append(row)
+        ws.append([safe_text(value) for value in row])
     ws.freeze_panes = "A2"
     ws.auto_filter.ref = ws.dimensions
     for index, header in enumerate(headers, 1):

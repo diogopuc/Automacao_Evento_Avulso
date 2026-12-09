@@ -1,6 +1,12 @@
 {
   "input_directory": "C:\\Users\\diogo.jooliveira\\Grupo Marista\\Diretório Controle Acadêmico - Documentos\\10_Analistas\\10.10_Diogo\\17 - Evento Avulso Automação",
   "output_directory": "C:\\Users\\diogo.jooliveira\\Grupo Marista\\Diretório Controle Acadêmico - Documentos\\10_Analistas\\10.10_Diogo\\17 - Evento Avulso Automação\\resultados",
+  "sql_server": {
+    "server": "",
+    "database": "",
+    "authentication": "windows",
+    "views": []
+  },
   "source_folders": [
     {
       "name": "1. LETIVA",

@@ -1,6 +1,6 @@
 # Eventos Avulsos
 
-Aplicação desktop para consolidar solicitações de Eventos Avulsos e verificar conflitos de horário com a base local `base_dw.xlsx`, exportada da view. Não existe conexão com SQL Server, credenciais ou consultas de banco de dados.
+Aplicação desktop para consolidar solicitações letivas de Eventos Avulsos e verificar conflitos e descansos com a agenda docente. A fonte da agenda pode ser uma planilha Excel local para testes ou views consultadas diretamente no SQL Server.
 
 Consulte [CHANGELOG.md](CHANGELOG.md) para o histórico de versões e alterações funcionais.
 
@@ -8,14 +8,14 @@ Consulte [CHANGELOG.md](CHANGELOG.md) para o histórico de versões e alteraçõ
 
 ### Executável para usuários
 
-Copie `EventosAvulsos.exe` para uma pasta em que seu usuário possa gravar arquivos e abra-o com dois cliques. Python e as bibliotecas já estão incluídos; não é necessário instalá-los, baixá-los ou usar uma conta administradora. Coloque a pasta `1. LETIVA` junto ao executável e a base em `dados/base_dw.xlsx`, ou selecione os caminhos na tela. A configuração será criada em `config/config.json` e os relatórios em `resultados`. Não compartilhe o `config.json` pessoal, que pode conter caminhos específicos da sua máquina.
+Copie `EventosAvulsos.exe` para uma pasta em que seu usuário possa gravar arquivos e abra-o com dois cliques. Python e as bibliotecas do aplicativo estão incluídos. Para usar SQL Server, o Windows também precisa do [Microsoft ODBC Driver 18 para SQL Server](https://learn.microsoft.com/pt-br/sql/connect/odbc/download-odbc-driver-for-sql-server). Coloque a pasta `1. LETIVA` junto ao executável ou selecione o diretório na tela. Para testar com Excel, coloque a base em `dados/base_dw.xlsx` ou selecione o arquivo na tela. A configuração fica em `config/config.json` e os relatórios em `resultados`.
 
 ### Execução pelo código-fonte
 
 1. Instale Python 3.11+ e marque **Add Python to PATH**.
 2. No PowerShell, na pasta `desenvolvimento`, crie e ative um ambiente virtual e execute `pip install -r requirements.txt`.
 3. Ajuste `config/config.json`, se necessário, usando `config/config.example.json` como referência.
-4. Salve a exportação da view como `dados/base_dw.xlsx`, ou selecione outro arquivo pela interface.
+4. Selecione uma fonte para a agenda conforme as instruções de uso.
 5. Na pasta `desenvolvimento`, execute `python main.py`.
 
 Para gerar novamente o executável em Windows, execute na pasta `desenvolvimento`: `python -m PyInstaller --noconfirm --onefile --windowed --name EventosAvulsos --add-data "../config/config.example.json;." main.py`. O arquivo será criado em `desenvolvimento/dist` e deverá ser copiado para a raiz do projeto.
@@ -24,8 +24,8 @@ Para gerar novamente o executável em Windows, execute na pasta `desenvolvimento
 
 1. Selecione o diretório que contém `1. LETIVA` e, se aplicável, a pasta histórica letiva configurada.
 2. Escolha o perfil e use **Prévia do mapeamento** para confirmar a aba reconhecida.
-3. Selecione a base exportada e clique em **Validar base**. Ela precisa ter as colunas `MATRICULA_ADP`, `DATA`, `HORARIO_INICIO HR Relogio`, `HORARIO_FIM HR Relogio`, `TIPO_ATIVIDADE` e `DISCIPLINA_ATIVIDADE_NOME`.
-4. Informe a cobertura confirmada da base. Sem ela, a ausência de conflito e os descansos serão marcados como não verificados. Para a interjornada, a cobertura deve incluir também os dias anterior e seguinte.
+3. Em **Fonte da agenda**, escolha **Excel (testes)** ou **SQL Server (operação)**.
+4. No modo Excel, selecione a base exportada e clique em **Validar base**. A planilha precisa ter as colunas `MATRICULA_ADP`, `DATA`, `HORARIO_INICIO HR Relogio`, `HORARIO_FIM HR Relogio`, `TIPO_ATIVIDADE` e `DISCIPLINA_ATIVIDADE_NOME`. Informe a cobertura confirmada, incluindo os dias vizinhos para interjornada. No modo SQL, configure as views conforme a seção abaixo e clique em **Testar conexão e views**.
 5. Clique em **Executar**.
 
 O relatório principal é salvo em `resultados/irregularidades_let_ev.xlsx` e contém somente a aba `Letivas`. As demais informações ficam em `resultados/detalhes_irregularidades_EV.xlsx`. Antes de cada substituição, as versões anteriores são copiadas para `resultados/versionamento`.
@@ -33,6 +33,38 @@ O relatório principal é salvo em `resultados/irregularidades_let_ev.xlsx` e co
 A aba **Letivas** traz o resultado por registro: `Conflito`, `Sem conflito` ou `Não verificado`. Os detalhes de cada conflito ficam na aba **Detalhamento de conflitos** quando houver ocorrências.
 
 A aba **Rastreabilidade** relaciona o identificador de cada registro ao arquivo, à aba e à linha de origem. Solicitações avulsas sobrepostas também são apontadas como conflitos.
+
+## Agenda via SQL Server
+
+Use uma conta com acesso de leitura às views da agenda. Preencha a seção `sql_server` em `config/config.json`, mantendo as demais configurações. O exemplo usa os nomes de coluna da exportação Excel. Substitua o servidor, banco, esquema, nome da view e colunas pelos nomes do seu ambiente.
+
+```json
+{
+  "server": "servidor.exemplo",
+  "database": "nome_do_banco",
+  "authentication": "windows",
+  "views": [
+    {
+      "schema": "dbo",
+      "name": "nome_da_view",
+      "columns": {
+        "matricula": "MATRICULA_ADP",
+        "data": "DATA",
+        "inicio": "HORARIO_INICIO HR Relogio",
+        "fim": "HORARIO_FIM HR Relogio",
+        "tipo": "TIPO_ATIVIDADE",
+        "descricao": "DISCIPLINA_ATIVIDADE_NOME"
+      }
+    }
+  ]
+}
+```
+
+Use `windows` para autenticação integrada. Para usuário e senha do banco, use `sql` e disponibilize `EVENTOS_SQL_USER` e `EVENTOS_SQL_PASSWORD` no ambiente do processo que inicia o aplicativo. A conexão é criptografada e exige um certificado confiável no Windows. As credenciais não devem ser incluídas em `config.json`.
+
+Cadastre cada nova view como outro item em `views`. Cada item pode usar seu próprio mapeamento. A coluna `data` deve ter tipo SQL `date` ou `datetime` compatível. As matrículas devem corresponder às solicitações, incluindo zeros à esquerda quando fizerem parte da matrícula. Use `null` em `tipo` ou `descricao` se a view não fornecer essas informações. As views juntas devem cobrir a agenda de todo o período analisado. A automação consulta somente as datas e matrículas relevantes, inclui os dias vizinhos e só considera a consulta completa quando todas as views respondem.
+
+Por linha de comando, use `python -m app.cli --entrada .. --saida ../resultados --fonte sql` a partir de `desenvolvimento`.
 
 ## Descansos entre jornadas
 

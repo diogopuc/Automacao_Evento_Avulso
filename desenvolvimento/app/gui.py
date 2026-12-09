@@ -18,6 +18,7 @@ from .models import CancellationToken, Coverage
 from .normalize import parse_date
 from .orchestrator import Processor
 from .reader import preview_mapping
+from .sql_source import inspect_sql_views
 
 
 class Application(ttk.Frame):
@@ -38,6 +39,8 @@ class Application(ttk.Frame):
         self.profile_var = tk.StringVar()
         self.coverage_start = tk.StringVar()
         self.coverage_end = tk.StringVar()
+        default_source = "SQL Server (operação)" if self.config_data.get("agenda_source") == "sql" else "Excel (testes)"
+        self.source_var = tk.StringVar(value=default_source)
         self._build()
         self.after(120, self._poll)
 
@@ -98,10 +101,13 @@ class Application(ttk.Frame):
         self.profiles_box = ttk.Combobox(form, textvariable=self.profile_var, state="readonly", values=[profile.id for profile in profiles(self.config_data)])
         self.profiles_box.grid(row=2, column=1, columnspan=2, sticky="ew", pady=5)
         self.profiles_box.current(0)
-        path_row(3, "Arquivo base da view", self.dw_file_var, True)
-        ttk.Label(form, text="Cobertura da base", style="Body.TLabel").grid(row=4, column=0, sticky="w", pady=5)
+        ttk.Label(form, text="Fonte da agenda", style="Body.TLabel").grid(row=3, column=0, sticky="w", pady=5)
+        sources = ttk.Combobox(form, textvariable=self.source_var, state="readonly", values=("Excel (testes)", "SQL Server (operação)"))
+        sources.grid(row=3, column=1, columnspan=2, sticky="ew", pady=5)
+        path_row(4, "Arquivo base da view", self.dw_file_var, True)
+        ttk.Label(form, text="Cobertura da base", style="Body.TLabel").grid(row=5, column=0, sticky="w", pady=5)
         coverage = ttk.Frame(form, style="Card.TFrame")
-        coverage.grid(row=4, column=1, columnspan=2, sticky="w", pady=5)
+        coverage.grid(row=5, column=1, columnspan=2, sticky="w", pady=5)
         ttk.Entry(coverage, textvariable=self.coverage_start, width=13).pack(side="left")
         ttk.Label(coverage, text="até", style="Body.TLabel").pack(side="left", padx=8)
         ttk.Entry(coverage, textvariable=self.coverage_end, width=13).pack(side="left")
@@ -114,6 +120,19 @@ class Application(ttk.Frame):
         ttk.Button(tools, text="Prévia do mapeamento", command=self.preview).pack(side="left", padx=(0, 8))
         self.validate_base_btn = ttk.Button(tools, text="Validar base", command=self.validate_dw_file)
         self.validate_base_btn.pack(side="left")
+        excel_widgets = form.grid_slaves(row=4) + form.grid_slaves(row=5)
+        hint = ttk.Label(form, text="Views configuradas em config/config.json. As datas são consultadas automaticamente.", style="Hint.TLabel", wraplength=500)
+        hint.grid(row=4, column=1, columnspan=2, sticky="w", pady=8)
+
+        def change_source(_event=None) -> None:
+            sql = self.source_var.get() == "SQL Server (operação)"
+            for widget in excel_widgets:
+                widget.grid_remove() if sql else widget.grid()
+            hint.grid() if sql else hint.grid_remove()
+            self.validate_base_btn.configure(text="Testar conexão e views" if sql else "Validar base")
+
+        sources.bind("<<ComboboxSelected>>", change_source)
+        change_source()
 
         actions = ttk.Frame(content, style="Page.TFrame")
         actions.pack(fill="x", pady=(14, 12))
@@ -145,7 +164,10 @@ class Application(ttk.Frame):
         scrollbar.configure(command=self.log.yview)
 
     def _profile(self):
-        return next(profile for profile in profiles(self.config_data) if profile.id == self.profile_var.get())
+        profile = next((profile for profile in profiles(self.config_data) if profile.id == self.profile_var.get()), None)
+        if profile is None:
+            raise ValueError("Perfil indisponível na configuração atual. Reabra o aplicativo para atualizar a lista de perfis.")
+        return profile
 
     def _coverage(self) -> Coverage:
         start, end = parse_date(self.coverage_start.get()), parse_date(self.coverage_end.get())
@@ -180,6 +202,10 @@ class Application(ttk.Frame):
                     self._append(value)
                 elif kind == "done":
                     self._finish(*value)
+                elif kind == "sql_test":
+                    self.validate_base_btn.state(["!disabled"])
+                    show = messagebox.showinfo if value[0] else messagebox.showerror
+                    show("SQL Server", value[1], parent=self.master)
         except queue.Empty:
             pass
         if self.running and self.run_started_at:
@@ -209,6 +235,18 @@ class Application(ttk.Frame):
             messagebox.showerror("Prévia", str(exc))
 
     def validate_dw_file(self) -> None:
+        if self.source_var.get() == "SQL Server (operação)":
+            self.validate_base_btn.state(["disabled"])
+
+            def test_sql() -> None:
+                try:
+                    views = inspect_sql_views(load_config().get("sql_server", {}))
+                    self.events.put(("sql_test", (True, "Views validadas:\n" + "\n".join(views))))
+                except Exception as exc:
+                    self.events.put(("sql_test", (False, str(exc))))
+
+            threading.Thread(target=test_sql, daemon=True).start()
+            return
         try:
             path = Path(self.dw_file_var.get())
             sheet, total = inspect_dw_export(path)
@@ -233,13 +271,16 @@ class Application(ttk.Frame):
 
     def run(self) -> None:
         try:
-            coverage = self._coverage()
+            source = "sql" if self.source_var.get() == "SQL Server (operação)" else "excel"
+            coverage = None if source == "sql" else self._coverage()
+            self.config_data = load_config()
             profile = self._profile()
             input_dir = Path(self.input_var.get())
             output_dir = Path(self.output_var.get())
-            dw_file = Path(self.dw_file_var.get())
+            dw_file = Path(self.dw_file_var.get()) if source == "excel" else None
             self.config_data["input_directory"] = self.input_var.get()
             self.config_data["output_directory"] = self.output_var.get()
+            self.config_data["agenda_source"] = source
             save_config(self.config_data)
         except (ValueError, OSError) as exc:
             messagebox.showerror("Configuração", str(exc))
@@ -257,7 +298,7 @@ class Application(ttk.Frame):
             try:
                 logger = configure_logging(output_dir / "logs", execution_id, lambda message: self.events.put(("log", message)))
                 processor = Processor(self.config_data, logger, lambda stage, percentage, current: self.events.put(("progress", (stage, percentage, current))))
-                result = processor.run(input_dir, output_dir, profile, dw_file, coverage, self.token)
+                result = processor.run(input_dir, output_dir, profile, dw_file, coverage, self.token, source=source)
                 summary = processor.last_summary
                 message = f"{summary.status}. Letivas: {summary.letivas}; conflitos: {summary.conflicts}; sem conflito: {summary.no_conflicts}; não verificados: {summary.not_verified}. Relatório: {result.name}"
                 self.events.put(("done", (result, message)))

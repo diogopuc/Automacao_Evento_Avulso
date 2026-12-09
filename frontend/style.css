@@ -132,6 +132,8 @@ progress::-moz-progress-bar { background: var(--brand); border-radius: 8px; }
 .report-link:hover { background: var(--brand-dark); }
 .report-link:focus-visible { outline-offset: 2px; }
 .preview-table :is(th, td):nth-child(2) { width: auto; white-space: normal; }
+.report-filters { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .75rem 1rem; align-items: end; }
+.report-filters button { justify-self: start; }
 .preview-table th, .preview-table td { min-width: 7rem; padding: .65rem .85rem; vertical-align: top; overflow-wrap: anywhere; }
 .report-top-scroll { overflow-x: auto; overflow-y: hidden; min-height: .8rem; background: var(--quiet); }
 .report-top-scroll > div { height: 1px; }
@@ -152,6 +154,7 @@ pre { margin: 0; padding: 1rem 1.4rem; white-space: pre-wrap; overflow-wrap: any
 
 @media (max-width: 65rem) {
   :root { --workspace-padding: 1.25rem; }
+  .report-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 48rem) {
   .app-layout, .app-layout.menu-collapsed { grid-template: "nav" auto "main" 1fr "footer" auto / minmax(0, 1fr); }
@@ -161,6 +164,7 @@ pre { margin: 0; padding: 1rem 1.4rem; white-space: pre-wrap; overflow-wrap: any
 }
 @media (max-width: 35rem) {
   :root { --workspace-padding: 1rem; }
+  .report-filters { grid-template-columns: 1fr; }
   .choices, .path-picker { grid-template-columns: 1fr; }
   .path-picker button { justify-self: start; }
   .panel-heading, .panel-content, .quick-actions, form > .fields, summary, pre, .report-table th, .report-table td { padding-inline: 1rem; }

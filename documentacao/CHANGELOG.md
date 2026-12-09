@@ -6,6 +6,12 @@ Este arquivo concentra as alterações funcionais do projeto. Use versionamento 
 - incremente o terceiro número para correções e ajustes sem mudança de escopo;
 - registre a versão mais recente no topo, com uma frase clara sobre o impacto da alteração.
 
+## v1.19.0 - 2026-12-09
+
+### Adicionado
+
+- Filtros combináveis na prévia de Relatórios por campus, docente, atividade ou disciplina, solicitante, resultado da verificação, intrajornada e interjornada, com contagem de registros visíveis e opção para limpar todos.
+
 ## v1.18.1 - 2026-12-09
 
 ### Alterado

@@ -108,9 +108,52 @@ function updateReports() {
   $('reports-empty').cells[0].textContent = busy ? 'Os arquivos ficam disponíveis ao concluir a verificação.' : 'Nenhum relatório disponível nesta pasta.';
 }
 
-const resultColumns = new Set(['Resultado da verificação', 'Validação intrajornada', 'Validação interjornada']);
+const filterFields = [
+  ['filter-campus', ['Campus'], 'exact'],
+  ['filter-docente', ['Docente', 'Nome do docente', 'Professor'], 'text'],
+  ['filter-atividade', ['Atividade / Disciplina', 'Disciplina / Atividade', 'Atividade', 'Disciplina'], 'text'],
+  ['filter-solicitante', ['Solicitante', 'Nome do solicitante', 'E-mail do solicitante'], 'text'],
+  ['filter-resultado', ['Resultado da verificação'], 'status'],
+  ['filter-intrajornada', ['Validação intrajornada'], 'status'],
+  ['filter-interjornada', ['Validação interjornada'], 'status'],
+];
+const reportFilters = $('report-filters');
 const reportViewport = $('report-preview');
 const reportTopScroll = $('report-top-scroll');
+let filterColumns = [];
+let reportRows = [];
+
+function normalizeFilter(value) {
+  return String(value ?? '').normalize('NFD').replace(/\p{Diacritic}/gu, '').toLocaleLowerCase('pt-BR').trim();
+}
+
+function applyReportFilters() {
+  const active = filterColumns.flatMap(({ control, index, mode }) => {
+    const value = normalizeFilter(control.value);
+    return index >= 0 && value ? [{ index, mode, value }] : [];
+  });
+  let visible = 0;
+  for (const { row, values } of reportRows) {
+    row.hidden = !active.every(({ index, mode, value }) => {
+      const cell = values[index];
+      if (mode === 'exact') return cell === value;
+      if (mode === 'status') return cell === value || cell.startsWith(`${value} `) || cell.startsWith(`${value}:`);
+      return cell.includes(value);
+    });
+    if (!row.hidden) visible += 1;
+  }
+  $('report-no-matches').hidden = visible > 0;
+  reportViewport.hidden = visible === 0;
+  reportViewport.scrollTop = 0;
+  $('report-count').textContent = active.length
+    ? `${visible.toLocaleString('pt-BR')} de ${reportRows.length.toLocaleString('pt-BR')} solicitações`
+    : reportRows.length === 1 ? '1 solicitação' : `${reportRows.length.toLocaleString('pt-BR')} solicitações`;
+  resizeReportScrollbar();
+}
+
+reportFilters.addEventListener('input', applyReportFilters);
+reportFilters.addEventListener('submit', (event) => event.preventDefault());
+reportFilters.addEventListener('reset', () => requestAnimationFrame(applyReportFilters));
 
 function resizeReportScrollbar() {
   const overflow = reportViewport.scrollWidth - reportViewport.clientWidth;
@@ -147,6 +190,30 @@ async function loadReport() {
       message.textContent = 'O relatório não contém solicitações letivas.';
       return;
     }
+    const headers = report.columns.map((title) => normalizeFilter(title).replace(/\s*\/\s*/g, '/'));
+    filterColumns = filterFields.map(([id, aliases, mode]) => {
+      const index = aliases.map((alias) => headers.indexOf(normalizeFilter(alias).replace(/\s*\/\s*/g, '/')))
+        .find((position) => position >= 0) ?? -1;
+      const control = $(id);
+      control.disabled = index < 0;
+      control.title = index < 0 ? 'Coluna indisponível neste relatório' : '';
+      return { control, index, mode };
+    });
+    const campus = $('filter-campus');
+    const preferredCampus = campus.value;
+    const campusIndex = filterColumns[0].index;
+    const campuses = new Map();
+    if (campusIndex >= 0) {
+      for (const values of report.rows) {
+        const name = String(values[campusIndex] ?? '').trim();
+        if (name && !campuses.has(normalizeFilter(name))) campuses.set(normalizeFilter(name), name);
+      }
+    }
+    campus.replaceChildren(new Option('Todos', ''), ...[...campuses]
+      .sort(([, a], [, b]) => a.localeCompare(b, 'pt-BR'))
+      .map(([value, name]) => new Option(name, value)));
+    campus.value = campuses.has(preferredCampus) ? preferredCampus : '';
+    const resultIndices = new Set(filterColumns.filter(({ mode }) => mode === 'status').map(({ index }) => index));
     const heading = document.createElement('tr');
     for (const title of report.columns) {
       const cell = document.createElement('th');
@@ -155,24 +222,25 @@ async function loadReport() {
       heading.append(cell);
     }
     const rows = document.createDocumentFragment();
+    reportRows = [];
     for (const values of report.rows) {
       const row = document.createElement('tr');
       values.forEach((value, index) => {
         const cell = row.insertCell();
         cell.textContent = value ?? '';
-        if (resultColumns.has(report.columns[index])) {
+        if (resultIndices.has(index)) {
           cell.classList.add('result-cell');
           if (/^(Conflito|Não conforme)/.test(String(value))) cell.classList.add('result-conflict');
         }
       });
+      reportRows.push({ row, values: values.map(normalizeFilter) });
       rows.append(row);
     }
     $('preview-head').replaceChildren(heading);
     $('preview-body').replaceChildren(rows);
-    $('report-count').textContent = report.total === 1 ? '1 solicitação' : `${report.total.toLocaleString('pt-BR')} solicitações`;
     $('report-view').hidden = false;
     reportViewport.scrollTo(0, 0);
-    resizeReportScrollbar();
+    applyReportFilters();
     message.hidden = true;
   } catch (error) {
     if (revision === reportRevision) message.textContent = error.message;

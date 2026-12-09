@@ -10,9 +10,15 @@
 -- consulta: atividades_docente
 SELECT
     [MATRICULA_ADP] AS [matricula],
-    [DATA] AS [data],
+    COALESCE(
+        TRY_CONVERT(date, [data_texto], 126), -- ISO, com ou sem horário
+        TRY_CONVERT(date, [data_texto], 112), -- AAAAMMDD
+        TRY_CONVERT(date, [data_texto], 103)  -- DD/MM/AAAA
+    ) AS [data],
     [HORARIO_INICIO HR Relogio] AS [inicio],
     [HORARIO_FIM HR Relogio] AS [fim],
     [TIPO_ATIVIDADE] AS [tipo],
     [DISCIPLINA_ATIVIDADE_NOME] AS [descricao]
-FROM [ANALYTICS_AT].[Relatório de Atividades do Docente];
+FROM [ANALYTICS_AT].[Relatório de Atividades do Docente]
+CROSS APPLY (VALUES (NULLIF(LTRIM(RTRIM(CONVERT(nvarchar(100), [DATA], 126))), N'')))
+    AS [origem] ([data_texto]);

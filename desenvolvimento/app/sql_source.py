@@ -245,6 +245,8 @@ def _read_day(cursor, view: AgendaView | AgendaQuery, day: date, teachers: list[
         token.raise_if_cancelled()
         for raw_id, raw_date, raw_start, raw_end, raw_type, raw_description in rows:
             teacher, scheduled_day = normalize_id(raw_id), parse_date(raw_date)
+            if scheduled_day is None:
+                raise SqlSourceError(f"{view.qualified} retornou uma data vazia ou inválida para uma matrícula consultada. Confira a coluna de data na origem.")
             if teacher not in wanted or scheduled_day != day:
                 raise SqlSourceError(f"{view.qualified} retornou matrícula ou data incompatível com o filtro. Confira o mapeamento e o formato das matrículas.")
             start, end = _sql_time(raw_start), _sql_time(raw_end)

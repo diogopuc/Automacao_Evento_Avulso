@@ -6,6 +6,12 @@ Este arquivo concentra as alterações funcionais do projeto. O lançamento da i
 - incremente o terceiro número para correções e ajustes sem mudança de escopo;
 - registre a versão mais recente no topo, com uma frase clara sobre o impacto da alteração.
 
+## v2.5.1 - 2026-12-09
+
+### Corrigido
+
+- A consulta do Agenda Docente converte a coluna `DATA` da view para o tipo SQL `date` antes de aplicar o filtro. Datas vazias ou inválidas recebem uma mensagem específica.
+
 ## v2.5.0 - 2026-12-09
 
 ### Adicionado

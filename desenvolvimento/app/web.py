@@ -3,11 +3,14 @@ from __future__ import annotations
 import argparse
 import json
 import shutil
+import sys
 import threading
 import webbrowser
 from collections import deque
+from contextlib import suppress
 from dataclasses import asdict
 from http import HTTPStatus
+from http.client import HTTPConnection, HTTPException
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -178,6 +181,11 @@ class WebServer(ThreadingHTTPServer):
 class Handler(BaseHTTPRequestHandler):
     server: WebServer
 
+    def log_message(self, format: str, *args) -> None:
+        if sys.stderr is not None:
+            with suppress(OSError, ValueError):
+                super().log_message(format, *args)
+
     def _local(self) -> bool:
         host = self.headers.get("Host")
         port = self.server.server_port
@@ -276,6 +284,23 @@ class Handler(BaseHTTPRequestHandler):
             self._json({"error": str(exc)}, HTTPStatus.BAD_REQUEST)
 
 
+def open_when_ready(port: int, url: str) -> None:
+    connection = HTTPConnection("127.0.0.1", port, timeout=5)
+    try:
+        connection.request("GET", "/")
+        with connection.getresponse() as response:
+            if response.status != HTTPStatus.OK:
+                print(f"Falha ao carregar a página inicial (HTTP {response.status}).", flush=True)
+                return
+    except (OSError, HTTPException) as exc:
+        print(f"Falha ao testar a página inicial: {exc}", flush=True)
+        return
+    finally:
+        connection.close()
+    if not webbrowser.open(url):
+        print(f"Abra este endereço no navegador: {url}", flush=True)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Interface web local de Eventos Avulsos")
     parser.add_argument("--port", type=int, default=8080)
@@ -289,9 +314,9 @@ def main() -> None:
         parser.exit(1, f"Não foi possível usar a porta {args.port}. Informe outra com --port. ({exc})\n")
     with server:
         url = f"http://127.0.0.1:{server.server_port}"
-        print(f"Eventos Avulsos disponível em {url}", flush=True)
+        print(f"Eventos Avulsos em {url}. Mantenha esta janela aberta durante o uso.", flush=True)
         if args.open:
-            webbrowser.open(url)
+            threading.Thread(target=open_when_ready, args=(server.server_port, url), daemon=True).start()
         try:
             server.serve_forever()
         except KeyboardInterrupt:

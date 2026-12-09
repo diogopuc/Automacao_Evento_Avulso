@@ -6,6 +6,12 @@ Este arquivo concentra as alterações funcionais do projeto. Use versionamento 
 - incremente o terceiro número para correções e ajustes sem mudança de escopo;
 - registre a versão mais recente no topo, com uma frase clara sobre o impacto da alteração.
 
+## v1.16.1 - 2026-12-09
+
+### Corrigido
+
+- O navegador abre após a primeira resposta HTTP do servidor local. Falhas na escrita do log no terminal deixam de interromper as respostas da página.
+
 ## v1.16.0 - 2026-12-09
 
 ### Adicionado

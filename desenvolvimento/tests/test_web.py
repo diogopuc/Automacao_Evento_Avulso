@@ -3,11 +3,31 @@ import json
 import threading
 import time
 from datetime import date, time as clock_time
+from unittest.mock import Mock
 from urllib.request import Request, urlopen
 
 from openpyxl import Workbook, load_workbook
 
 from app import web
+
+
+def test_web_opens_after_serving_html_even_if_terminal_log_fails(monkeypatch):
+    monkeypatch.setattr(web.BaseHTTPRequestHandler, "log_message", Mock(side_effect=OSError("terminal encerrado")))
+    browser = Mock(return_value=True)
+    monkeypatch.setattr(web.webbrowser, "open", browser)
+    with web.WebServer(0) as server:
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        url = f"http://127.0.0.1:{server.server_port}"
+        try:
+            web.open_when_ready(server.server_port, url)
+            browser.assert_called_once_with(url)
+            with urlopen(url, timeout=5) as response:
+                assert response.status == 200
+                assert b"Eventos Avulsos" in response.read()
+        finally:
+            server.shutdown()
+            thread.join()
 
 
 def test_web_runs_a_workbook_check_and_serves_both_reports(tmp_path, monkeypatch):

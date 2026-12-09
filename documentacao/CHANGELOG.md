@@ -6,6 +6,12 @@ Este arquivo concentra as alterações funcionais do projeto. Use versionamento 
 - incremente o terceiro número para correções e ajustes sem mudança de escopo;
 - registre a versão mais recente no topo, com uma frase clara sobre o impacto da alteração.
 
+## v1.18.1 - 2026-12-09
+
+### Alterado
+
+- A prévia exibe todas as solicitações em uma tabela com rolagem vertical, cabeçalho fixo e barras horizontais sincronizadas no topo e na base.
+
 ## v1.18.0 - 2026-12-09
 
 ### Adicionado

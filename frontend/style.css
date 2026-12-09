@@ -133,9 +133,13 @@ progress::-moz-progress-bar { background: var(--brand); border-radius: 8px; }
 .report-link:focus-visible { outline-offset: 2px; }
 .preview-table :is(th, td):nth-child(2) { width: auto; white-space: normal; }
 .preview-table th, .preview-table td { min-width: 7rem; padding: .65rem .85rem; vertical-align: top; overflow-wrap: anywhere; }
+.report-top-scroll { overflow-x: auto; overflow-y: hidden; min-height: .8rem; background: var(--quiet); }
+.report-top-scroll > div { height: 1px; }
+.report-viewport { max-height: clamp(15rem, 57vh, 44rem); overflow: auto; border-radius: 0; }
+.preview-table thead th { position: sticky; top: 0; z-index: 1; background: var(--brand); }
 .preview-table .result-cell { min-width: 16rem; white-space: pre-wrap; }
 .preview-table .result-conflict { color: #a8071a; background: #ffe0e0; font-weight: 650; }
-.pagination { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; border-top: 1px solid var(--line); }
+.report-count { border-top: 1px solid var(--line); }
 .folder-list { display: grid; gap: 1rem; }
 .folder-list > div + div { border-top: 1px solid var(--line); padding-top: 1rem; }
 .folder-list dt { font-weight: 650; margin-bottom: .3rem; }

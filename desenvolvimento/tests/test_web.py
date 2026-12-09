@@ -38,6 +38,8 @@ def test_web_runs_a_workbook_check_and_serves_both_reports(tmp_path, monkeypatch
     workbook = Workbook()
     workbook.active.append(["Matrícula", "Data", "Início", "Fim"])
     workbook.active.append(["123", date(2026, 12, 9), clock_time(8), clock_time(10)])
+    for registration in range(200, 230):
+        workbook.active.append([str(registration), date(2026, 12, 9), clock_time(8), clock_time(10)])
     workbook.save(source / "solicitacoes.xlsx")
     base = tmp_path / "base.xlsx"
     workbook = Workbook()
@@ -100,8 +102,9 @@ def test_web_runs_a_workbook_check_and_serves_both_reports(tmp_path, monkeypatch
             workbook = load_workbook(io.BytesIO(request("/api/reports/letivas")))
             assert workbook.sheetnames == ["Letivas"]
             workbook.close()
-            report = json.loads(request("/api/reports/letivas/preview?page=2"))
-            assert (report["total"], report["page"]) == (1, 1)
+            report = json.loads(request("/api/reports/letivas/preview"))
+            assert report["total"] == len(report["rows"]) == 31
+            assert report["rows"][-1][report["columns"].index("Matrícula")] == "229"
             result_column = report["columns"].index("Resultado da verificação")
             assert report["rows"][0][result_column].startswith("Conflito")
             assert b'data-page="/relatorios"' in request("/relatorios")

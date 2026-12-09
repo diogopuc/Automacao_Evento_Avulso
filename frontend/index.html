@@ -137,16 +137,17 @@
       <section class="panel" aria-labelledby="report-preview-heading">
         <div class="panel-heading"><h2 id="report-preview-heading">Solicitações letivas</h2></div>
         <p id="report-message" class="panel-content hint" role="status">Carregando relatório…</p>
-        <div class="table-wrap" id="report-preview" tabindex="0" aria-label="Tabela de solicitações letivas" hidden>
-          <table class="report-table preview-table">
-            <thead id="preview-head"></thead>
-            <tbody id="preview-body"></tbody>
-          </table>
-        </div>
-        <div class="panel-content pagination" id="pagination" hidden>
-          <button type="button" id="previous-page">Anterior</button>
-          <span id="page-info" role="status"></span>
-          <button type="button" id="next-page">Próxima</button>
+        <div id="report-view" hidden>
+          <div class="report-top-scroll" id="report-top-scroll" role="region" tabindex="0" aria-label="Rolagem horizontal superior do relatório" hidden>
+            <div id="report-scroll-width" aria-hidden="true"></div>
+          </div>
+          <div class="table-wrap report-viewport" id="report-preview" role="region" tabindex="0" aria-label="Tabela de solicitações letivas" aria-describedby="report-count">
+            <table class="report-table preview-table">
+              <thead id="preview-head"></thead>
+              <tbody id="preview-body"></tbody>
+            </table>
+          </div>
+          <p class="panel-content report-count" id="report-count"></p>
         </div>
       </section>
     <section class="panel" aria-labelledby="reports-title">

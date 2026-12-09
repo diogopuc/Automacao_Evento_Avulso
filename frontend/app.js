@@ -18,7 +18,6 @@ let busy = false;
 let ignorePoll = 0;
 let disconnected = false;
 let pagePath;
-let reportPage = 1;
 let reportRevision = 0;
 let reportStatus;
 
@@ -42,7 +41,7 @@ function navigate(path, focus = false) {
     heading.focus({ preventScroll: true });
     window.scrollTo(0, 0);
   }
-  if (pagePath === '/relatorios' && ready) loadReport(reportPage);
+  if (pagePath === '/relatorios' && ready) loadReport();
   if (pagePath === '/pastas' && ready) loadFolders();
 }
 
@@ -110,12 +109,31 @@ function updateReports() {
 }
 
 const resultColumns = new Set(['Resultado da verificação', 'Validação intrajornada', 'Validação interjornada']);
+const reportViewport = $('report-preview');
+const reportTopScroll = $('report-top-scroll');
 
-async function loadReport(page) {
+function resizeReportScrollbar() {
+  const overflow = reportViewport.scrollWidth - reportViewport.clientWidth;
+  reportTopScroll.hidden = overflow <= 0;
+  if (reportTopScroll.hidden) return;
+  $('report-scroll-width').style.width = `${reportTopScroll.clientWidth + overflow}px`;
+  reportTopScroll.scrollLeft = reportViewport.scrollLeft;
+}
+
+reportTopScroll.addEventListener('scroll', () => {
+  if (!reportTopScroll.hidden) reportViewport.scrollLeft = reportTopScroll.scrollLeft;
+});
+reportViewport.addEventListener('scroll', () => {
+  reportTopScroll.scrollLeft = reportViewport.scrollLeft;
+});
+const reportResize = new ResizeObserver(resizeReportScrollbar);
+reportResize.observe(reportViewport);
+reportResize.observe(reportViewport.querySelector('table'));
+
+async function loadReport() {
   const revision = ++reportRevision;
   const message = $('report-message');
-  $('report-preview').hidden = true;
-  $('pagination').hidden = true;
+  $('report-view').hidden = true;
   message.hidden = false;
   if (busy || !available.letivas) {
     message.textContent = busy ? 'Aguarde o término da execução.' : 'Execute uma verificação para gerar o relatório.';
@@ -123,7 +141,7 @@ async function loadReport(page) {
   }
   message.textContent = 'Carregando relatório…';
   try {
-    const report = await request(`/api/reports/letivas/preview?page=${page}`);
+    const report = await request('/api/reports/letivas/preview');
     if (revision !== reportRevision) return;
     if (!report.total) {
       message.textContent = 'O relatório não contém solicitações letivas.';
@@ -136,7 +154,8 @@ async function loadReport(page) {
       cell.textContent = title;
       heading.append(cell);
     }
-    const rows = report.rows.map((values) => {
+    const rows = document.createDocumentFragment();
+    for (const values of report.rows) {
       const row = document.createElement('tr');
       values.forEach((value, index) => {
         const cell = row.insertCell();
@@ -146,25 +165,19 @@ async function loadReport(page) {
           if (/^(Conflito|Não conforme)/.test(String(value))) cell.classList.add('result-conflict');
         }
       });
-      return row;
-    });
+      rows.append(row);
+    }
     $('preview-head').replaceChildren(heading);
-    $('preview-body').replaceChildren(...rows);
-    reportPage = report.page;
-    $('page-info').textContent = `Página ${report.page} de ${report.pages} · ${report.total} solicitações`;
-    $('previous-page').disabled = report.page === 1;
-    $('next-page').disabled = report.page === report.pages;
-    $('pagination').hidden = false;
-    $('report-preview').hidden = false;
-    $('report-preview').scrollLeft = 0;
+    $('preview-body').replaceChildren(rows);
+    $('report-count').textContent = report.total === 1 ? '1 solicitação' : `${report.total.toLocaleString('pt-BR')} solicitações`;
+    $('report-view').hidden = false;
+    reportViewport.scrollTo(0, 0);
+    resizeReportScrollbar();
     message.hidden = true;
   } catch (error) {
     if (revision === reportRevision) message.textContent = error.message;
   }
 }
-
-$('previous-page').addEventListener('click', () => loadReport(reportPage - 1));
-$('next-page').addEventListener('click', () => loadReport(reportPage + 1));
 
 const folderLabels = {
   input: 'Entrada das solicitações', data: 'Bases e consultas', output: 'Resultados',
@@ -235,7 +248,7 @@ function render(state) {
   if (state.status === 'completed') available = { letivas: true, detalhes: true };
   updateReports();
   syncForm();
-  if (pagePath === '/relatorios' && reportStatus !== state.status) loadReport(busy ? 1 : reportPage);
+  if (pagePath === '/relatorios' && reportStatus !== state.status) loadReport();
   reportStatus = state.status;
 }
 

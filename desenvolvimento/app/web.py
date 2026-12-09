@@ -15,7 +15,7 @@ from http import HTTPStatus
 from http.client import HTTPConnection, HTTPException
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import urlsplit
 from zipfile import BadZipFile
 from uuid import uuid4
 
@@ -72,27 +72,17 @@ def report_cell(value):
     return str(value) if isinstance(value, timedelta) else value
 
 
-def read_letivas_report(path: Path, query: str) -> dict:
-    page_size = 25
-    try:
-        page = max(1, int(parse_qs(query).get("page", ["1"])[0]))
-    except ValueError:
-        page = 1
+def read_letivas_report(path: Path) -> dict:
     with path.open("rb") as file:
         workbook = load_workbook(file, read_only=True, data_only=True)
         try:
             if "Letivas" not in workbook.sheetnames:
                 raise ValueError("A aba Letivas não está disponível no relatório.")
             sheet = workbook["Letivas"]
-            columns = next(sheet.iter_rows(max_row=1, values_only=True), ())
-            total = max(0, sheet.max_row - 1)
-            pages = max(1, (total + page_size - 1) // page_size)
-            page = min(page, pages)
-            first = 2 + (page - 1) * page_size
-            rows = [[report_cell(value) for value in row] for row in sheet.iter_rows(
-                min_row=first, max_row=min(sheet.max_row, first + page_size - 1), values_only=True,
-            )] if total else []
-            return {"columns": columns, "rows": rows, "total": total, "page": page, "pages": pages}
+            records = sheet.iter_rows(values_only=True)
+            columns = next(records, ())
+            rows = [[report_cell(value) for value in row] for row in records]
+            return {"columns": columns, "rows": rows, "total": len(rows)}
         finally:
             workbook.close()
 
@@ -293,8 +283,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self) -> None:
         if not self._local():
             return
-        url = urlsplit(self.path)
-        path = url.path
+        path = urlsplit(self.path).path
         report = path.removeprefix("/api/reports/") if path.startswith("/api/reports/") else ""
         try:
             if path in STATIC or path in PAGES:
@@ -321,7 +310,7 @@ class Handler(BaseHTTPRequestHandler):
                     if self.server.execution.state["status"] in ("running", "cancelling"):
                         self._json({"error": "Aguarde o término da execução."}, HTTPStatus.CONFLICT)
                         return
-                    preview = read_letivas_report(output_dir / REPORTS["letivas"], url.query)
+                    preview = read_letivas_report(output_dir / REPORTS["letivas"])
                 self._json(preview)
             elif report in REPORTS:
                 filename = REPORTS[report]

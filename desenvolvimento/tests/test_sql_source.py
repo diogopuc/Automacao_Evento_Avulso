@@ -101,7 +101,8 @@ def test_queries_use_bound_ids_and_dates_and_combine_views(monkeypatch):
     assert len(result) == 1
     assert result[0].matricula == "001234"
     assert result[0].end_time == time(9)
-    assert all("001234" not in query and params == ("001234", day, day + timedelta(days=1)) for query, params in cursor.queries)
+    assert all("1234" not in query and params == ("1234", day, day + timedelta(days=1)) for query, params in cursor.queries)
+    assert all("OR [Matrícula] IS NULL" not in query for query, _ in cursor.queries)
     assert len(cursor.queries) == 2 and cursor.closed
 
 
@@ -111,6 +112,27 @@ def test_failed_view_does_not_return_an_incomplete_agenda(monkeypatch):
     with pytest.raises(sql_source.SqlSourceError, match="Agenda complementar"):
         sql_source.load_sql_activities(settings(), {("001234", date(2026, 12, 9))}, CancellationToken(), lambda *_: None)
     assert cursor.closed
+
+
+def test_sql_batches_group_consecutive_dates_without_including_gaps():
+    day = date(2026, 12, 9)
+    assert sql_source._agenda_batches({
+        ("1", day), ("1", day + timedelta(days=1)), ("1", day + timedelta(days=3)),
+        ("2", day), ("2", day + timedelta(days=1)),
+    }) == [
+        (day, day + timedelta(days=2), ["1", "2"]),
+        (day + timedelta(days=3), day + timedelta(days=4), ["1"]),
+    ]
+
+
+def test_sql_timeout_reports_view_and_lot_without_driver_message(monkeypatch):
+    class TimeoutCursor(FakeCursor):
+        def fetchmany(self, _size):
+            raise RuntimeError("HYT00", "driver details")
+
+    configure_fake(monkeypatch, TimeoutCursor())
+    with pytest.raises(sql_source.SqlSourceError, match="Tempo limite.*Agenda.*lote 1/2.*180 s"):
+        sql_source.load_sql_activities(settings(), {("1", date(2026, 12, 9))}, CancellationToken(), lambda *_: None)
 
 
 def test_sql_file_is_reloaded_and_its_queries_receive_agenda_filters(tmp_path, monkeypatch):
@@ -127,9 +149,29 @@ def test_sql_file_is_reloaded_and_its_queries_receive_agenda_filters(tmp_path, m
     records = sql_source.load_sql_activities(config, {("001234", day)}, CancellationToken(), lambda *_: None)
     query, parameters = cursor.queries[0]
     assert "FROM dbo.AgendaComplementar" in query
-    assert ") AS [agenda] WHERE ([matricula] IN (?)" in query
-    assert parameters == ("001234", day, day + timedelta(days=1))
+    assert "WHERE ([chave] IN (?)" in query
+    assert parameters == ("1234", day, day + timedelta(days=1))
     assert records[0].matricula == "001234"
+
+
+def test_sql_invalid_date_is_attributed_to_requested_teacher(monkeypatch):
+    class InvalidDateCursor(FakeCursor):
+        def execute(self, query, *parameters):
+            super().execute(query, *parameters)
+            if self.rows:
+                self.rows.append((1234, None, None, None, None, None))
+
+    configure_fake(monkeypatch, InvalidDateCursor())
+    day = date(2026, 12, 9)
+    activities = sql_source.load_sql_activities(settings(), {("001234", day)}, CancellationToken(), lambda *_: None)
+    assert {item.matricula for item in activities} == {"001234"}
+    assert any(item.activity_date is None and item.issues for item in activities)
+
+
+def test_sql_refuses_ambiguous_numeric_teacher_ids():
+    day = date(2026, 12, 9)
+    with pytest.raises(sql_source.SqlSourceError, match="zeros iniciais"):
+        sql_source.load_sql_activities(settings(), {("001234", day), ("1234", day)}, CancellationToken(), lambda *_: None)
 
 
 def test_sql_file_rejects_multiple_statements_before_connecting(tmp_path):

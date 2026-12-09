@@ -67,8 +67,11 @@ def _inter_message(key: tuple[str, date], schedules: dict[tuple[str, date], list
 def check_rest_rules(records: list[RequestRecord], activities: list[DwActivity] | None, coverage: Coverage | None = None, source_failed: str | None = None) -> None:
     schedules_raw: dict[tuple[str, date], list[tuple[time, time]]] = defaultdict(list)
     invalid_keys: set[tuple[str, date]] = set()
+    agenda_unknown_dates: set[str] = set()
     invalid_requests, unknown_dates = invalid_request_schedules(records)
     for activity in activities or ():
+        if activity.matricula and activity.activity_date is None:
+            agenda_unknown_dates.add(activity.matricula)
         if not activity.matricula or not activity.activity_date:
             continue
         key = (activity.matricula, activity.activity_date)
@@ -94,6 +97,10 @@ def check_rest_rules(records: list[RequestRecord], activities: list[DwActivity] 
             record.interjornada_message = message
             continue
         key = (record.matricula, record.activity_date)
+        if record.matricula in agenda_unknown_dates:
+            message = "Não verificado - há atividade da agenda com data inválida para o docente."
+            record.intrajornada_message = record.interjornada_message = message
+            continue
         adjacent_keys = {key, (record.matricula, record.activity_date - timedelta(days=1)), (record.matricula, record.activity_date + timedelta(days=1))}
         record.intrajornada_message = _rest_unverified({key}, invalid_requests, unknown_dates, invalid_keys, coverage) or _intra_message(schedules[key])
         record.interjornada_message = _rest_unverified(adjacent_keys, invalid_requests, unknown_dates, invalid_keys, coverage) or _inter_message(key, schedules)

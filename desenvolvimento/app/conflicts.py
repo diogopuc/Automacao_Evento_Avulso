@@ -25,7 +25,10 @@ def check_conflicts(records: list[RequestRecord], activities: list[DwActivity] |
         if not request.issues and request.matricula and request.activity_date:
             requests_by_key[(request.matricula, request.activity_date)].append(request)
     invalid_keys: set[tuple[str, date]] = set()
+    agenda_unknown_dates: set[str] = set()
     for activity in activities or ():
+        if activity.matricula and activity.activity_date is None:
+            agenda_unknown_dates.add(activity.matricula)
         if activity.matricula and activity.activity_date:
             if activity.issues:
                 invalid_keys.add((activity.matricula, activity.activity_date))
@@ -43,8 +46,8 @@ def check_conflicts(records: list[RequestRecord], activities: list[DwActivity] |
                 record.result_message = f"Não verificado - {source_failed}."
             elif key in invalid_requests or record.matricula in unknown_dates:
                 record.result_message = "Não verificado - há solicitação letiva com dados inválidos para o docente na comparação."
-            elif key in invalid_keys:
-                record.result_message = "Não verificado - há atividade da agenda com dados inválidos no dia analisado."
+            elif key in invalid_keys or record.matricula in agenda_unknown_dates:
+                record.result_message = "Não verificado - há atividade da agenda com dados inválidos para o docente no período analisado."
             elif internal_only:
                 record.result_message = "Sem conflito - entre as solicitações letivas analisadas."
             elif activities is None:

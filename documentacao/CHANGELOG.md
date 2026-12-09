@@ -6,6 +6,18 @@ Este arquivo concentra as alterações funcionais do projeto. O lançamento da i
 - incremente o terceiro número para correções e ajustes sem mudança de escopo;
 - registre a versão mais recente no topo, com uma frase clara sobre o impacto da alteração.
 
+## v2.5.3 - 2026-12-09
+
+### Corrigido
+
+- A consulta SQL agrupa dias consecutivos do mesmo docente para reduzir releituras da view, com limite de 180 segundos por consulta e diagnóstico do lote e período em caso de timeout.
+
+## v2.5.2 - 2026-12-09
+
+### Corrigido
+
+- A consulta SQL concilia matrículas numéricas com zeros à esquerda, preserva a matrícula original da solicitação e sinaliza códigos ambíguos. Atividades da agenda com data inválida afetam somente o docente associado.
+
 ## v2.5.1 - 2026-12-09
 
 ### Corrigido

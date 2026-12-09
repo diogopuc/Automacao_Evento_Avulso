@@ -15,6 +15,7 @@ from .normalize import normalize_id, parse_date, parse_time
 
 DRIVER = "ODBC Driver 18 for SQL Server"
 BATCH_SIZE = 500
+QUERY_TIMEOUT_SECONDS = 180
 FIELDS = ("matricula", "data", "inicio", "fim", "tipo", "descricao")
 QUERY_HEADER = re.compile(r"^\s*--\s*consulta:\s*([\w.-]+)\s*$", re.IGNORECASE)
 SQL_TOKEN = re.compile(r"--[^\n]*|/\*[\s\S]*?\*/|'(?:''|[^'])*'|\[(?:\]\]|[^\]])*\]|\"(?:\"\"|[^\"])*\"|;|\w+|[^\s]")
@@ -201,7 +202,7 @@ def _connect(settings: dict):
         raise SqlSourceError("Não foi possível conectar ao SQL Server. Confira rede, autenticação e certificado." + code) from None
     with closing(connection):
         try:
-            connection.timeout = 60
+            connection.timeout = QUERY_TIMEOUT_SECONDS
         except pyodbc.Error:
             raise SqlSourceError("Não foi possível configurar o tempo limite de consulta do SQL Server.") from None
         yield connection
@@ -230,25 +231,38 @@ def _sql_time(value: object) -> time | None:
     return parse_time(value) if isinstance(value, str) else None
 
 
-def _read_day(cursor, view: AgendaView | AgendaQuery, day: date, teachers: list[str], token: CancellationToken):
+def _sql_teacher_key(value: str) -> str:
+    if re.fullmatch(r"[0-9]{1,38}", value):
+        return value.lstrip("0") or "0"
+    return value
+
+
+def _read_period(cursor, view: AgendaView | AgendaQuery, start_day: date, end_exclusive: date, teachers: list[str], token: CancellationToken):
     matricula = _identifier(view.columns["matricula"])
     activity_date = _identifier(view.columns["data"])
     parameters = ", ".join("?" for _ in teachers)
     sql = (
         f"SELECT {view.projection} FROM {view.relation} "
-        f"WHERE ({matricula} IN ({parameters}) OR {matricula} IS NULL) "
+        f"CROSS APPLY (VALUES (LTRIM(RTRIM(CONVERT(nvarchar(4000), {matricula}))) COLLATE Latin1_General_100_BIN2)) AS [matricula_origem] ([texto]) "
+        f"CROSS APPLY (VALUES (CASE WHEN LEN([texto]) BETWEEN 1 AND 38 AND [texto] NOT LIKE N'%[^0-9]%' "
+        f"THEN CONVERT(nvarchar(38), TRY_CONVERT(decimal(38,0), [texto])) ELSE [texto] END)) AS [matricula_filtro] ([chave]) "
+        f"WHERE ([chave] IN ({parameters}) AND [chave] <> N'') "
         f"AND (({activity_date} >= ? AND {activity_date} < ?) OR {activity_date} IS NULL)"
     )
-    cursor.execute(sql, *teachers, day, day + timedelta(days=1))
-    wanted = set(teachers)
+    wanted = {_sql_teacher_key(teacher): teacher for teacher in teachers}
+    cursor.execute(sql, *wanted, start_day, end_exclusive)
     while rows := cursor.fetchmany(500):
         token.raise_if_cancelled()
         for raw_id, raw_date, raw_start, raw_end, raw_type, raw_description in rows:
-            teacher, scheduled_day = normalize_id(raw_id), parse_date(raw_date)
+            teacher = wanted.get(_sql_teacher_key(normalize_id(raw_id) or ""))
+            scheduled_day = parse_date(raw_date)
+            if teacher is None:
+                raise SqlSourceError(f"{view.qualified} retornou uma matrícula fora do filtro. Confira o mapeamento das matrículas.")
             if scheduled_day is None:
-                raise SqlSourceError(f"{view.qualified} retornou uma data vazia ou inválida para uma matrícula consultada. Confira a coluna de data na origem.")
-            if teacher not in wanted or scheduled_day != day:
-                raise SqlSourceError(f"{view.qualified} retornou matrícula ou data incompatível com o filtro. Confira o mapeamento e o formato das matrículas.")
+                yield DwActivity(teacher, None, None, None, None, None, ("Data vazia ou inválida na view",))
+                continue
+            if not start_day <= scheduled_day < end_exclusive:
+                raise SqlSourceError(f"{view.qualified} retornou uma data fora do período consultado. Confira o mapeamento da coluna data.")
             start, end = _sql_time(raw_start), _sql_time(raw_end)
             issues = () if start is not None and end is not None and end > start else ("Intervalo inválido na view",)
             yield DwActivity(teacher, scheduled_day, start, end, str(raw_type or ""), str(raw_description or ""), issues)
@@ -267,6 +281,28 @@ def inspect_sql_sources(settings: dict) -> list[str]:
     return [view.qualified for view in views]
 
 
+def _agenda_batches(wanted_keys: set[tuple[str, date]]) -> list[tuple[date, date, list[str]]]:
+    days_by_teacher: dict[str, list[date]] = defaultdict(list)
+    for teacher, day in sorted(wanted_keys):
+        days_by_teacher[teacher].append(day)
+    periods: dict[tuple[date, date], list[str]] = defaultdict(list)
+    next_day = timedelta(days=1)
+    for teacher, days in days_by_teacher.items():
+        start = days[0]
+        end = start + next_day
+        for day in days[1:]:
+            if day != end:
+                periods[start, end].append(teacher)
+                start = day
+            end = day + next_day
+        periods[start, end].append(teacher)
+    return [
+        (start, end, teachers[offset:offset + BATCH_SIZE])
+        for (start, end), teachers in sorted(periods.items())
+        for offset in range(0, len(teachers), BATCH_SIZE)
+    ]
+
+
 def load_sql_activities(
     settings: dict,
     wanted_keys: set[tuple[str, date]],
@@ -274,10 +310,10 @@ def load_sql_activities(
     on_progress: Callable[[int, int], None],
 ) -> list[DwActivity]:
     views = _sources(settings)
-    grouped = defaultdict(list)
-    for teacher, day in sorted(wanted_keys):
-        grouped[day].append(teacher)
-    batches = [(day, teachers[offset:offset + BATCH_SIZE]) for day, teachers in sorted(grouped.items()) for offset in range(0, len(teachers), BATCH_SIZE)]
+    teacher_ids = {teacher for teacher, _ in wanted_keys}
+    if len({_sql_teacher_key(teacher) for teacher in teacher_ids}) != len(teacher_ids):
+        raise SqlSourceError("As solicitações têm matrículas que diferem apenas pelos zeros iniciais. Padronize esses códigos antes de consultar a agenda.")
+    batches = _agenda_batches(wanted_keys)
     activities: dict[DwActivity, None] = {}
     processed = 0
     token.raise_if_cancelled()
@@ -286,14 +322,25 @@ def load_sql_activities(
             token.raise_if_cancelled()
             try:
                 _validate_source(cursor, view)
-                for day, teachers in batches:
-                    token.raise_if_cancelled()
-                    activities.update(dict.fromkeys(_read_day(cursor, view, day, teachers, token)))
-                    processed += 1
-                    on_progress(processed, len(views) * len(batches))
             except (SqlSourceError, CancelledError):
                 raise
             except Exception:
-                raise SqlSourceError(f"Falha na consulta de {view.qualified}. Confira permissões, colunas e conectividade.") from None
+                raise SqlSourceError(f"Não foi possível validar a estrutura de {view.qualified}. Confira o SQL e as permissões.") from None
+            for start, end, teachers in batches:
+                token.raise_if_cancelled()
+                try:
+                    activities.update(dict.fromkeys(_read_period(cursor, view, start, end, teachers, token)))
+                except (SqlSourceError, CancelledError):
+                    raise
+                except Exception as exc:
+                    token.raise_if_cancelled()
+                    state = exc.args[0] if exc.args and isinstance(exc.args[0], str) else ""
+                    context = f"{view.qualified}, lote {processed + 1}/{len(views) * len(batches)}, período {start:%d/%m/%Y} a {end - timedelta(days=1):%d/%m/%Y}"
+                    if state in ("HYT00", "HYT01") or any("query timeout expired" in str(arg).lower() for arg in exc.args[1:]):
+                        raise SqlSourceError(f"Tempo limite de consulta excedido em {context} (limite por consulta: {QUERY_TIMEOUT_SECONDS} s).") from None
+                    code = f" SQLSTATE {state}." if re.fullmatch(r"[0-9A-Z]{5}", state) else ""
+                    raise SqlSourceError(f"Falha na consulta de {context}.{code}") from None
+                processed += 1
+                on_progress(processed, len(views) * len(batches))
     token.raise_if_cancelled()
     return list(activities)

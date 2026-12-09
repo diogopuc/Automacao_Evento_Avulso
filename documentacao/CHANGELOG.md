@@ -1,56 +1,56 @@
 # Histórico de versões
 
-Este arquivo concentra as alterações funcionais do projeto. Use versionamento semântico simplificado no padrão `v1.x.x`:
+Este arquivo concentra as alterações funcionais do projeto. O lançamento da interface web marca o início da série `v2.x.x`. O projeto usa o formato `vMAJOR.MINOR.PATCH`.
 
 - incremente o segundo número para novas funcionalidades compatíveis;
 - incremente o terceiro número para correções e ajustes sem mudança de escopo;
 - registre a versão mais recente no topo, com uma frase clara sobre o impacto da alteração.
 
-## v1.19.1 - 2026-12-09
+## v2.3.1 - 2026-12-09
 
 ### Alterado
 
 - A barra de rolagem horizontal da tabela de Relatórios fica na base da tabela.
 
-## v1.19.0 - 2026-12-09
+## v2.3.0 - 2026-12-09
 
 ### Adicionado
 
 - Filtros combináveis na prévia de Relatórios por campus, docente, atividade ou disciplina, solicitante, resultado da verificação, intrajornada e interjornada, com contagem de registros visíveis e opção para limpar todos.
 
-## v1.18.1 - 2026-12-09
+## v2.2.1 - 2026-12-09
 
 ### Alterado
 
 - A prévia exibe todas as solicitações em uma tabela com rolagem vertical, cabeçalho fixo e barras horizontais sincronizadas no topo e na base.
 
-## v1.18.0 - 2026-12-09
+## v2.2.0 - 2026-12-09
 
 ### Adicionado
 
 - Páginas de Verificação, Acompanhamento, Relatórios e Pastas do projeto, acessíveis pelo menu lateral e por seus próprios endereços.
 - Prévia paginada da aba `Letivas` no navegador e atalhos para abrir as pastas do projeto no Explorador.
 
-## v1.17.1 - 2026-12-09
+## v2.1.1 - 2026-12-09
 
 ### Corrigido
 
 - O modo Excel permite escolher a base `.xlsx` ou `.xlsm` pelo seletor de arquivos, com preenchimento automático do caminho.
 
-## v1.17.0 - 2026-12-09
+## v2.1.0 - 2026-12-09
 
 ### Alterado
 
 - Interface web alinhada ao padrão do Portal de Pendências Docentes da PUCPR, com cabeçalho bordô, navegação lateral recolhível, ações rápidas e relatórios em tabela.
 - Padrão visual registrado em `documentacao/PADRAO_VISUAL.md` para reutilização em outros projetos.
 
-## v1.16.1 - 2026-12-09
+## v2.0.1 - 2026-12-09
 
 ### Corrigido
 
 - O navegador abre após a primeira resposta HTTP do servidor local. Falhas na escrita do log no terminal deixam de interromper as respostas da página.
 
-## v1.16.0 - 2026-12-09
+## v2.0.0 - 2026-12-09
 
 ### Adicionado
 

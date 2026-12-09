@@ -119,6 +119,8 @@ const filterFields = [
 ];
 const reportFilters = $('report-filters');
 const reportViewport = $('report-preview');
+const validationToggle = $('toggle-report-validation');
+const validationFilters = $('report-validation-filters');
 let filterColumns = [];
 let reportRows = [];
 
@@ -142,6 +144,11 @@ function applyReportFilters() {
     if (!row.hidden) visible += 1;
   }
   $('report-no-matches').hidden = visible > 0;
+  const validationCount = active.filter(({ mode }) => mode === 'status').length;
+  $('validation-filter-count').textContent = validationCount;
+  $('validation-filter-count').hidden = validationCount === 0;
+  validationToggle.setAttribute('aria-label', validationCount ? `Filtros de validação (${validationCount} ativos)` : 'Filtros de validação');
+  $('clear-report-filters').hidden = active.length === 0;
   reportViewport.hidden = visible === 0;
   reportViewport.scrollTop = 0;
   $('report-count').textContent = active.length
@@ -149,6 +156,10 @@ function applyReportFilters() {
     : reportRows.length === 1 ? '1 solicitação' : `${reportRows.length.toLocaleString('pt-BR')} solicitações`;
 }
 
+validationToggle.addEventListener('click', () => {
+  validationFilters.hidden = !validationFilters.hidden;
+  validationToggle.setAttribute('aria-expanded', String(!validationFilters.hidden));
+});
 reportFilters.addEventListener('input', applyReportFilters);
 reportFilters.addEventListener('submit', (event) => event.preventDefault());
 reportFilters.addEventListener('reset', () => requestAnimationFrame(applyReportFilters));

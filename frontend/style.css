@@ -132,8 +132,18 @@ progress::-moz-progress-bar { background: var(--brand); border-radius: 8px; }
 .report-link:hover { background: var(--brand-dark); }
 .report-link:focus-visible { outline-offset: 2px; }
 .preview-table :is(th, td):nth-child(2) { width: auto; white-space: normal; }
-.report-filters { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .75rem 1rem; align-items: end; }
-.report-filters button { justify-self: start; }
+.report-filters { display: flex; flex-wrap: wrap; align-items: end; gap: .65rem 1.1rem; padding: .75rem 1.4rem; }
+.report-filter-fields { display: grid; grid-template-columns: minmax(8rem, .72fr) minmax(9rem, 1fr) minmax(12rem, 1.2fr) minmax(9rem, 1fr); flex: 1 1 44rem; gap: .55rem .75rem; min-width: 0; }
+.report-filters .field { gap: .2rem; }
+.report-filters .field label { color: var(--secondary); font-size: .82rem; font-weight: 600; }
+.report-filters .field :is(input, select) { min-height: 2.2rem; font-size: .88rem; border-color: #ccc; }
+.report-filter-tools { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem; }
+.report-filter-tools button { display: inline-flex; align-items: center; gap: .4rem; min-height: 2.2rem; padding: .3rem .5rem; border-color: transparent; font-size: .84rem; }
+.report-filter-tools button:hover:not(:disabled) { background: #f8eef2; }
+#toggle-report-validation::before { content: ''; width: .4rem; height: .4rem; margin-right: .12rem; border-right: 1px solid currentColor; border-bottom: 1px solid currentColor; transform: rotate(45deg); }
+#toggle-report-validation[aria-expanded="true"]::before { transform: rotate(225deg); }
+.filter-indicator { min-width: 1.2rem; border-radius: 1rem; padding: .1rem .3rem; background: #f6e7ee; text-align: center; }
+.report-validation-filters { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); flex: 1 0 100%; gap: .6rem .75rem; padding: .65rem; border-radius: var(--radius); background: var(--quiet); }
 .preview-table th, .preview-table td { min-width: 7rem; padding: .65rem .85rem; vertical-align: top; overflow-wrap: anywhere; }
 .report-viewport { max-height: clamp(15rem, 57vh, 44rem); overflow: auto; border-radius: 0; }
 .preview-table thead th { position: sticky; top: 0; z-index: 1; background: var(--brand); }
@@ -152,7 +162,7 @@ pre { margin: 0; padding: 1rem 1.4rem; white-space: pre-wrap; overflow-wrap: any
 
 @media (max-width: 65rem) {
   :root { --workspace-padding: 1.25rem; }
-  .report-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .report-filter-fields, .report-validation-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 48rem) {
   .app-layout, .app-layout.menu-collapsed { grid-template: "nav" auto "main" 1fr "footer" auto / minmax(0, 1fr); }
@@ -162,7 +172,8 @@ pre { margin: 0; padding: 1rem 1.4rem; white-space: pre-wrap; overflow-wrap: any
 }
 @media (max-width: 35rem) {
   :root { --workspace-padding: 1rem; }
-  .report-filters { grid-template-columns: 1fr; }
+  .report-filters { padding-inline: 1rem; }
+  .report-validation-filters { grid-template-columns: 1fr; }
   .choices, .path-picker { grid-template-columns: 1fr; }
   .path-picker button { justify-self: start; }
   .panel-heading, .panel-content, .quick-actions, form > .fields, summary, pre, .report-table th, .report-table td { padding-inline: 1rem; }

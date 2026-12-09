@@ -6,6 +6,12 @@ Este arquivo concentra as alterações funcionais do projeto. O lançamento da i
 - incremente o terceiro número para correções e ajustes sem mudança de escopo;
 - registre a versão mais recente no topo, com uma frase clara sobre o impacto da alteração.
 
+## v2.3.2 - 2026-12-09
+
+### Alterado
+
+- Filtros do relatório em uma faixa compacta, com as validações em uma seção recolhível e indicação de filtros ativos.
+
 ## v2.3.1 - 2026-12-09
 
 ### Alterado

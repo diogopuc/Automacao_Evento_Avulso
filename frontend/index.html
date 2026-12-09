@@ -138,7 +138,8 @@
         <div class="panel-heading"><h2 id="report-preview-heading">Solicitações letivas</h2></div>
         <p id="report-message" class="panel-content hint" role="status">Carregando relatório…</p>
         <div id="report-view" hidden>
-          <form id="report-filters" class="panel-content report-filters" aria-label="Filtros do relatório">
+          <form id="report-filters" class="report-filters" aria-label="Filtros do relatório">
+            <div class="report-filter-fields">
             <div class="field">
               <label for="filter-campus">Campus</label>
               <select id="filter-campus"><option value="">Todos</option></select>
@@ -149,12 +150,18 @@
             </div>
             <div class="field">
               <label for="filter-atividade">Atividade / Disciplina</label>
-              <input id="filter-atividade" type="search" placeholder="Nome da atividade ou disciplina">
+              <input id="filter-atividade" type="search" placeholder="Buscar atividade ou disciplina">
             </div>
             <div class="field">
               <label for="filter-solicitante">Solicitante</label>
               <input id="filter-solicitante" type="search" placeholder="Nome ou e-mail">
             </div>
+          </div>
+          <div class="report-filter-tools">
+            <button type="button" id="toggle-report-validation" aria-expanded="false" aria-controls="report-validation-filters">Filtros de validação<span class="filter-indicator" id="validation-filter-count" hidden></span></button>
+            <button type="reset" id="clear-report-filters" hidden>Limpar filtros</button>
+          </div>
+          <div class="report-validation-filters" id="report-validation-filters" hidden>
             <div class="field">
               <label for="filter-resultado">Resultado da verificação</label>
               <select id="filter-resultado">
@@ -173,7 +180,7 @@
                 <option value="">Todas</option><option>Conforme</option><option>Não conforme</option><option>Não verificado</option>
               </select>
             </div>
-            <button type="reset" id="clear-report-filters">Limpar filtros</button>
+          </div>
           </form>
           <p id="report-no-matches" class="panel-content hint" hidden>Nenhuma solicitação encontrada com os filtros selecionados.</p>
           <div class="table-wrap report-viewport" id="report-preview" role="region" tabindex="0" aria-label="Tabela de solicitações letivas" aria-describedby="report-count">

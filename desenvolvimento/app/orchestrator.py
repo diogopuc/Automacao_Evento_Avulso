@@ -127,7 +127,7 @@ class Processor:
             failed = f"falha ao consultar a fonte da agenda: {exc}"
             summary.status = "Concluído com pendências"
             issues.append(["Fonte da agenda", source_label, failed])
-            self.logger.error("Falha ao consultar a fonte da agenda: %s", failed)
+            self.logger.error("%s", failed)
 
         if missing or summary.files_with_error:
             reason = "há pastas de origem ausentes ou arquivos não processados; a verificação pode estar incompleta"

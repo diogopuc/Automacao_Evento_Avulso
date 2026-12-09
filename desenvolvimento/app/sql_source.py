@@ -181,6 +181,12 @@ def _connect(settings: dict):
     except pyodbc.Error as exc:
         state = exc.args[0] if exc.args and isinstance(exc.args[0], str) else ""
         code = f" SQLSTATE {state}." if re.fullmatch(r"[0-9A-Z]{5}", state) else ""
+        if auth == "windows" and any(re.search(r"\(40607\)", str(arg)) for arg in exc.args[1:]):
+            raise SqlSourceError(
+                "O servidor não aceita autenticação integrada do Windows (40607). "
+                "Use uma conta SQL autorizada e configure sql_server.authentication como 'sql'."
+                + code
+            ) from None
         raise SqlSourceError("Não foi possível conectar ao SQL Server. Confira rede, autenticação e certificado." + code) from None
     with closing(connection):
         try:

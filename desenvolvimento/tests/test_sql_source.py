@@ -15,6 +15,20 @@ def settings():
     ]}
 
 
+def test_connection_explains_windows_authentication_rejection(monkeypatch):
+    import pyodbc
+
+    def reject(*args, **kwargs):
+        raise pyodbc.Error("HY000", "Windows logins are not supported (40607)")
+
+    monkeypatch.setattr(pyodbc, "drivers", lambda: [sql_source.DRIVER])
+    monkeypatch.setattr(pyodbc, "connect", reject)
+    config = {"server": "servidor", "database": "base", "authentication": "windows"}
+    with pytest.raises(sql_source.SqlSourceError, match="não aceita autenticação integrada.*40607"):
+        with sql_source._connect(config):
+            pytest.fail("A conexão deveria ter sido rejeitada.")
+
+
 class FakeCursor:
     def __init__(self, fail_view=False):
         self.fail_view = fail_view

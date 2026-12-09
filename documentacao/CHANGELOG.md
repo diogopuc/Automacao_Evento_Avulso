@@ -6,6 +6,12 @@ Este arquivo concentra as alterações funcionais do projeto. O lançamento da i
 - incremente o terceiro número para correções e ajustes sem mudança de escopo;
 - registre a versão mais recente no topo, com uma frase clara sobre o impacto da alteração.
 
+## v2.4.4 - 2026-12-09
+
+### Corrigido
+
+- A falha de conexão SQL Server 40607 identifica a rejeição da autenticação integrada do Windows e indica a configuração necessária para uma conta SQL autorizada.
+
 ## v2.4.3 - 2026-12-09
 
 ### Alterado

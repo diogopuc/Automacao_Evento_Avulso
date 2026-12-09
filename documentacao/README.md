@@ -25,7 +25,7 @@ Para gerar novamente o executável em Windows, execute na pasta `desenvolvimento
 1. Selecione o diretório que contém `1. LETIVA` e, se aplicável, a pasta histórica letiva configurada.
 2. Escolha o perfil e use **Prévia do mapeamento** para confirmar a aba reconhecida.
 3. Em **Fonte da agenda**, escolha **Excel (testes)** ou **SQL Server (operação)**.
-4. No modo Excel, selecione a base exportada e clique em **Validar base**. A planilha precisa ter as colunas `MATRICULA_ADP`, `DATA`, `HORARIO_INICIO HR Relogio`, `HORARIO_FIM HR Relogio`, `TIPO_ATIVIDADE` e `DISCIPLINA_ATIVIDADE_NOME`. Informe a cobertura confirmada, incluindo os dias vizinhos para interjornada. No modo SQL, configure as views conforme a seção abaixo e clique em **Testar conexão e views**.
+4. No modo Excel, selecione a base exportada e clique em **Validar base**. A planilha precisa ter as colunas `MATRICULA_ADP`, `DATA`, `HORARIO_INICIO HR Relogio`, `HORARIO_FIM HR Relogio`, `TIPO_ATIVIDADE` e `DISCIPLINA_ATIVIDADE_NOME`. Informe a cobertura confirmada, incluindo os dias vizinhos para interjornada. No modo SQL, configure o banco e as consultas conforme a seção abaixo e clique em **Testar conexão e consultas**.
 5. Clique em **Executar**.
 
 O relatório principal é salvo em `resultados/irregularidades_let_ev.xlsx` e contém somente a aba `Letivas`. As demais informações ficam em `resultados/detalhes_irregularidades_EV.xlsx`. Antes de cada substituição, as versões anteriores são copiadas para `resultados/versionamento`.
@@ -36,33 +36,22 @@ A aba **Rastreabilidade** relaciona o identificador de cada registro ao arquivo,
 
 ## Agenda via SQL Server
 
-Use uma conta com acesso de leitura às views da agenda. Preencha a seção `sql_server` em `config/config.json`, mantendo as demais configurações. O exemplo usa os nomes de coluna da exportação Excel. Substitua o servidor, banco, esquema, nome da view e colunas pelos nomes do seu ambiente.
+Use uma conta com acesso de leitura às views da agenda. Preencha a seção `sql_server` em `config/config.json`, mantendo as demais configurações.
 
 ```json
 {
   "server": "servidor.exemplo",
   "database": "nome_do_banco",
   "authentication": "windows",
-  "views": [
-    {
-      "schema": "dbo",
-      "name": "nome_da_view",
-      "columns": {
-        "matricula": "MATRICULA_ADP",
-        "data": "DATA",
-        "inicio": "HORARIO_INICIO HR Relogio",
-        "fim": "HORARIO_FIM HR Relogio",
-        "tipo": "TIPO_ATIVIDADE",
-        "descricao": "DISCIPLINA_ATIVIDADE_NOME"
-      }
-    }
-  ]
+  "query_file": "dados/consultas_agenda.sql"
 }
 ```
 
 Use `windows` para autenticação integrada. Para usuário e senha do banco, use `sql` e disponibilize `EVENTOS_SQL_USER` e `EVENTOS_SQL_PASSWORD` no ambiente do processo que inicia o aplicativo. A conexão é criptografada e exige um certificado confiável no Windows. As credenciais não devem ser incluídas em `config.json`.
 
-Cadastre cada nova view como outro item em `views`. Cada item pode usar seu próprio mapeamento. A coluna `data` deve ter tipo SQL `date` ou `datetime` compatível. As matrículas devem corresponder às solicitações, incluindo zeros à esquerda quando fizerem parte da matrícula. Use `null` em `tipo` ou `descricao` se a view não fornecer essas informações. As views juntas devem cobrir a agenda de todo o período analisado. A automação consulta somente as datas e matrículas relevantes, inclui os dias vizinhos e só considera a consulta completa quando todas as views respondem.
+Em [`dados/consultas_agenda.sql`](../dados/consultas_agenda.sql), substitua `[dbo].[SUBSTITUA_PELO_NOME_DA_VIEW]` pela view real e ajuste os nomes das colunas. Cada bloco inicia com `-- consulta: nome_unico` e deve conter um `SELECT` com os aliases `matricula`, `data`, `inicio`, `fim`, `tipo` e `descricao`. Use `NULL AS tipo` ou `NULL AS descricao` quando necessário. A data deve ter tipo SQL `date` ou `datetime` e as matrículas devem manter o mesmo formato das solicitações.
+
+Adicione um bloco com nome diferente para cada fonte complementar da agenda. O aplicativo relê o arquivo a cada teste ou execução, aplica automaticamente os filtros de matrícula e data e inclui os dias vizinhos. Todas as consultas precisam funcionar para que a agenda seja considerada completa. A configuração anterior por `sql_server.views` continua disponível em instalações que já a utilizam sem `query_file`.
 
 Por linha de comando, use `python -m app.cli --entrada .. --saida ../resultados --fonte sql` a partir de `desenvolvimento`.
 

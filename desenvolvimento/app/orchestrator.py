@@ -39,7 +39,7 @@ class Processor:
             raise ValueError("Escolha Excel ou SQL Server como fonte da agenda.")
         if source == "excel" and (dw_file is None or not dw_file.is_file()):
             raise ValueError("Selecione a base Excel exportada da view.")
-        source_label = "SQL Server · views do Agenda Docente" if source == "sql" else f"Arquivo exportado da view: {dw_file.name}"
+        source_label = "SQL Server · Agenda Docente" if source == "sql" else f"Arquivo exportado da view: {dw_file.name}"
         summary = RunSummary(execution_id, datetime.now().isoformat(timespec="seconds"), source_label)
         folders = source_folders(self.config)
         if not output_is_safe(output_dir, input_dir, folders):
@@ -96,10 +96,10 @@ class Processor:
             if not wanted_keys:
                 self._stage("Consulta de agenda dispensada", 70, "não há Evento Avulso válido para comparar")
             elif source == "sql":
-                self._stage("Consultando views do Agenda Docente", 55)
+                self._stage("Consultando o Agenda Docente", 55)
                 activities = load_sql_activities(
                     self.config.get("sql_server", {}), wanted_keys, token,
-                    lambda done, total: self._stage("Consultando views do Agenda Docente", 55 + int(done / total * 15), f"{done} de {total} lotes"),
+                    lambda done, total: self._stage("Consultando o Agenda Docente", 55 + int(done / total * 15), f"{done} de {total} lotes"),
                 )
                 days = [day for _, day in wanted_keys]
                 coverage = Coverage(True, min(days), max(days))

@@ -5,7 +5,7 @@
     "server": "",
     "database": "",
     "authentication": "windows",
-    "views": []
+    "query_file": "dados/consultas_agenda.sql"
   },
   "source_folders": [
     {

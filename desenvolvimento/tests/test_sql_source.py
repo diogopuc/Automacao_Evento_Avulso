@@ -75,3 +75,29 @@ def test_failed_view_does_not_return_an_incomplete_agenda(monkeypatch):
     with pytest.raises(sql_source.SqlSourceError, match="Agenda complementar"):
         sql_source.load_sql_activities(settings(), {("001234", date(2026, 12, 9))}, CancellationToken(), lambda *_: None)
     assert cursor.closed
+
+
+def test_sql_file_is_reloaded_and_its_queries_receive_agenda_filters(tmp_path, monkeypatch):
+    query_file = tmp_path / "agenda.sql"
+    statement = "SELECT matricula, data, inicio, fim, tipo, descricao FROM dbo.Agenda"
+    query_file.write_text(f"-- consulta: atividades_docente\n{statement}; -- comentário final\n", encoding="utf-8-sig")
+    cursor = FakeCursor()
+    configure_fake(monkeypatch, cursor)
+    config = {"query_file": str(query_file)}
+    assert sql_source.inspect_sql_sources(config) == ["atividades_docente"]
+
+    query_file.write_text(f"-- consulta: complemento\n{statement}Complementar;\n", encoding="utf-8")
+    day = date(2026, 12, 9)
+    records = sql_source.load_sql_activities(config, {("001234", day)}, CancellationToken(), lambda *_: None)
+    query, parameters = cursor.queries[0]
+    assert "FROM dbo.AgendaComplementar" in query
+    assert ") AS [agenda] WHERE ([matricula] IN (?)" in query
+    assert parameters == ("001234", day, day + timedelta(days=1))
+    assert records[0].matricula == "001234"
+
+
+def test_sql_file_rejects_multiple_statements_before_connecting(tmp_path):
+    query_file = tmp_path / "agenda.sql"
+    query_file.write_text("-- consulta: agenda\nSELECT 1; DELETE FROM dbo.Agenda;", encoding="utf-8")
+    with pytest.raises(sql_source.SqlSourceError, match="um único SELECT"):
+        sql_source.inspect_sql_sources({"query_file": str(query_file)})

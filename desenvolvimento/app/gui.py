@@ -18,7 +18,7 @@ from .models import CancellationToken, Coverage
 from .normalize import parse_date
 from .orchestrator import Processor
 from .reader import preview_mapping
-from .sql_source import inspect_sql_views
+from .sql_source import inspect_sql_sources
 
 
 class Application(ttk.Frame):
@@ -121,7 +121,7 @@ class Application(ttk.Frame):
         self.validate_base_btn = ttk.Button(tools, text="Validar base", command=self.validate_dw_file)
         self.validate_base_btn.pack(side="left")
         excel_widgets = form.grid_slaves(row=4) + form.grid_slaves(row=5)
-        hint = ttk.Label(form, text="Views configuradas em config/config.json. As datas são consultadas automaticamente.", style="Hint.TLabel", wraplength=500)
+        hint = ttk.Label(form, text="Consultas em dados/consultas_agenda.sql. As datas são consultadas automaticamente.", style="Hint.TLabel", wraplength=500)
         hint.grid(row=4, column=1, columnspan=2, sticky="w", pady=8)
 
         def change_source(_event=None) -> None:
@@ -129,7 +129,7 @@ class Application(ttk.Frame):
             for widget in excel_widgets:
                 widget.grid_remove() if sql else widget.grid()
             hint.grid() if sql else hint.grid_remove()
-            self.validate_base_btn.configure(text="Testar conexão e views" if sql else "Validar base")
+            self.validate_base_btn.configure(text="Testar conexão e consultas" if sql else "Validar base")
 
         sources.bind("<<ComboboxSelected>>", change_source)
         change_source()
@@ -240,8 +240,8 @@ class Application(ttk.Frame):
 
             def test_sql() -> None:
                 try:
-                    views = inspect_sql_views(load_config().get("sql_server", {}))
-                    self.events.put(("sql_test", (True, "Views validadas:\n" + "\n".join(views))))
+                    sources = inspect_sql_sources(load_config().get("sql_server", {}))
+                    self.events.put(("sql_test", (True, "Consultas validadas:\n" + "\n".join(sources))))
                 except Exception as exc:
                     self.events.put(("sql_test", (False, str(exc))))
 

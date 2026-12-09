@@ -6,6 +6,12 @@ Este arquivo concentra as alterações funcionais do projeto. Use versionamento 
 - incremente o terceiro número para correções e ajustes sem mudança de escopo;
 - registre a versão mais recente no topo, com uma frase clara sobre o impacto da alteração.
 
+## v1.15.0 - 2026-12-09
+
+### Adicionado
+
+- O modo SQL Server lê consultas da agenda cadastradas em `dados/consultas_agenda.sql` a cada execução.
+
 ## v1.14.0 - 2026-12-09
 
 ### Adicionado

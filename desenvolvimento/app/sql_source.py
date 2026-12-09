@@ -6,14 +6,18 @@ from collections import defaultdict
 from contextlib import closing, contextmanager
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
+from pathlib import Path
 from typing import Callable
 
+from .config import application_root
 from .models import CancelledError, CancellationToken, DwActivity
 from .normalize import normalize_id, parse_date, parse_time
 
 DRIVER = "ODBC Driver 18 for SQL Server"
 BATCH_SIZE = 500
 FIELDS = ("matricula", "data", "inicio", "fim", "tipo", "descricao")
+QUERY_HEADER = re.compile(r"^\s*--\s*consulta:\s*([\w.-]+)\s*$", re.IGNORECASE)
+SQL_TOKEN = re.compile(r"--[^\n]*|/\*[\s\S]*?\*/|'(?:''|[^'])*'|\[(?:\]\]|[^\]])*\]|\"(?:\"\"|[^\"])*\"|;|\w+|[^\s]")
 
 
 class SqlSourceError(RuntimeError):
@@ -39,6 +43,87 @@ class AgendaView:
     @property
     def projection(self) -> str:
         return ", ".join(_identifier(self.columns[field]) if self.columns.get(field) is not None else "NULL" for field in FIELDS)
+
+    @property
+    def relation(self) -> str:
+        return self.qualified
+
+
+@dataclass(frozen=True)
+class AgendaQuery:
+    qualified: str
+    statement: str
+
+    @property
+    def columns(self) -> dict[str, str]:
+        return {field: field for field in FIELDS}
+
+    @property
+    def projection(self) -> str:
+        return ", ".join(_identifier(field) for field in FIELDS)
+
+    @property
+    def relation(self) -> str:
+        return f"(\n{self.statement}\n) AS [agenda]"
+
+
+def _query_statement(name: str, lines: list[str]) -> str:
+    sql = "\n".join(lines).strip()
+    tokens = [match for match in SQL_TOKEN.finditer(sql) if not match[0].startswith(("--", "/*"))]
+    if not tokens or tokens[0][0].casefold() != "select":
+        raise SqlSourceError(f"A consulta {name} deve conter um SELECT.")
+    if tokens[-1][0] == ";":
+        sql = sql[:tokens[-1].start()] + sql[tokens[-1].end():]
+        tokens.pop()
+    if any(match[0] in (";", "?") or match[0].casefold() in ("go", "into") for match in tokens):
+        raise SqlSourceError(f"A consulta {name} deve ter um único SELECT, sem GO, INTO ou parâmetros manuais.")
+    depth = 0
+    for token in tokens:
+        if token[0] == "(":
+            depth += 1
+        elif token[0] == ")":
+            depth -= 1
+            if depth < 0:
+                break
+    if depth:
+        raise SqlSourceError(f"Confira os parênteses da consulta {name}.")
+    return sql
+
+
+def _queries(path: Path) -> list[AgendaQuery]:
+    try:
+        lines = path.read_text(encoding="utf-8-sig").splitlines()
+    except (OSError, UnicodeError):
+        raise SqlSourceError(f"Não foi possível ler o arquivo de consultas {path}. Confira o caminho e a codificação UTF-8.") from None
+    blocks: dict[str, list[str]] = {}
+    current = None
+    for line in lines:
+        header = QUERY_HEADER.fullmatch(line)
+        if header:
+            name = header[1].casefold()
+            if name in blocks:
+                raise SqlSourceError(f"A consulta {name} está repetida em {path.name}.")
+            current = blocks[name] = []
+        elif current is not None:
+            current.append(line)
+        elif line.strip() and not line.lstrip().startswith("--"):
+            raise SqlSourceError(f"Adicione um cabeçalho '-- consulta: nome' antes de cada SELECT em {path.name}.")
+    if not blocks:
+        raise SqlSourceError(f"Nenhuma consulta cadastrada em {path.name}.")
+    return [AgendaQuery(name, _query_statement(name, body)) for name, body in blocks.items()]
+
+
+def _sources(settings: dict) -> list[AgendaView | AgendaQuery]:
+    if not isinstance(settings, dict):
+        raise SqlSourceError("A seção sql_server deve ser um objeto no arquivo config/config.json.")
+    if "query_file" not in settings:
+        return _views(settings)
+    query_file = settings["query_file"]
+    if not isinstance(query_file, str) or not query_file.strip():
+        raise SqlSourceError("Informe o caminho do arquivo SQL em sql_server.query_file.")
+    if settings.get("views"):
+        raise SqlSourceError("Transfira as views de sql_server.views para o arquivo SQL e remova a lista antiga antes de continuar.")
+    return _queries(application_root() / query_file)
 
 
 def _views(settings: dict) -> list[AgendaView]:
@@ -105,11 +190,12 @@ def _connect(settings: dict):
         yield connection
 
 
-def _validate_view(cursor, view: AgendaView) -> None:
-    cursor.execute("SELECT OBJECT_ID(?, 'V')", view.qualified)
-    if cursor.fetchone()[0] is None:
-        raise SqlSourceError(f"View {view.qualified} não encontrada ou sem permissão de leitura.")
-    cursor.execute(f"SELECT TOP (0) {view.projection} FROM {view.qualified}")
+def _validate_source(cursor, view: AgendaView | AgendaQuery) -> None:
+    if isinstance(view, AgendaView):
+        cursor.execute("SELECT OBJECT_ID(?, 'V')", view.qualified)
+        if cursor.fetchone()[0] is None:
+            raise SqlSourceError(f"View {view.qualified} não encontrada ou sem permissão de leitura.")
+    cursor.execute(f"SELECT TOP (0) {view.projection} FROM {view.relation}")
     if cursor.description[1][1] not in (date, datetime):
         raise SqlSourceError(f"A coluna de data de {view.qualified} deve ser do tipo date ou datetime no SQL Server.")
 
@@ -127,12 +213,12 @@ def _sql_time(value: object) -> time | None:
     return parse_time(value) if isinstance(value, str) else None
 
 
-def _read_day(cursor, view: AgendaView, day: date, teachers: list[str], token: CancellationToken):
+def _read_day(cursor, view: AgendaView | AgendaQuery, day: date, teachers: list[str], token: CancellationToken):
     matricula = _identifier(view.columns["matricula"])
     activity_date = _identifier(view.columns["data"])
     parameters = ", ".join("?" for _ in teachers)
     sql = (
-        f"SELECT {view.projection} FROM {view.qualified} "
+        f"SELECT {view.projection} FROM {view.relation} "
         f"WHERE ({matricula} IN ({parameters}) OR {matricula} IS NULL) "
         f"AND (({activity_date} >= ? AND {activity_date} < ?) OR {activity_date} IS NULL)"
     )
@@ -149,16 +235,16 @@ def _read_day(cursor, view: AgendaView, day: date, teachers: list[str], token: C
             yield DwActivity(teacher, scheduled_day, start, end, str(raw_type or ""), str(raw_description or ""), issues)
 
 
-def inspect_sql_views(settings: dict) -> list[str]:
-    views = _views(settings)
+def inspect_sql_sources(settings: dict) -> list[str]:
+    views = _sources(settings)
     with _connect(settings) as connection, closing(connection.cursor()) as cursor:
         for view in views:
             try:
-                _validate_view(cursor, view)
+                _validate_source(cursor, view)
             except SqlSourceError:
                 raise
             except Exception:
-                raise SqlSourceError(f"Não foi possível validar {view.qualified}. Confira as permissões e os nomes das colunas.") from None
+                raise SqlSourceError(f"Não foi possível validar {view.qualified}. Confira o SQL, as colunas e as permissões.") from None
     return [view.qualified for view in views]
 
 
@@ -168,7 +254,7 @@ def load_sql_activities(
     token: CancellationToken,
     on_progress: Callable[[int, int], None],
 ) -> list[DwActivity]:
-    views = _views(settings)
+    views = _sources(settings)
     grouped = defaultdict(list)
     for teacher, day in sorted(wanted_keys):
         grouped[day].append(teacher)
@@ -180,7 +266,7 @@ def load_sql_activities(
         for view in views:
             token.raise_if_cancelled()
             try:
-                _validate_view(cursor, view)
+                _validate_source(cursor, view)
                 for day, teachers in batches:
                     token.raise_if_cancelled()
                     activities.update(dict.fromkeys(_read_day(cursor, view, day, teachers, token)))

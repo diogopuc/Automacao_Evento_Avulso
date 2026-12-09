@@ -49,7 +49,7 @@ Use uma conta com acesso de leitura às views da agenda. Preencha a seção `sql
 
 Use `windows` para autenticação integrada. Para usuário e senha do banco, use `sql` e disponibilize `EVENTOS_SQL_USER` e `EVENTOS_SQL_PASSWORD` no ambiente do processo que inicia o aplicativo. A conexão é criptografada e exige um certificado confiável no Windows. As credenciais não devem ser incluídas em `config.json`.
 
-Em [`dados/consultas_agenda.sql`](../dados/consultas_agenda.sql), substitua `[dbo].[SUBSTITUA_PELO_NOME_DA_VIEW]` pela view real e ajuste os nomes das colunas. Cada bloco inicia com `-- consulta: nome_unico` e deve conter um `SELECT` com os aliases `matricula`, `data`, `inicio`, `fim`, `tipo` e `descricao`. Use `NULL AS tipo` ou `NULL AS descricao` quando necessário. A data deve ter tipo SQL `date` ou `datetime` e as matrículas devem manter o mesmo formato das solicitações.
+O bloco `atividades_docente` em [`dados/consultas_agenda.sql`](../dados/consultas_agenda.sql) usa a view `[ANALYTICS_AT].[Relatório de Atividades do Docente]`. Cada bloco inicia com `-- consulta: nome_unico` e deve conter um `SELECT` com os aliases `matricula`, `data`, `inicio`, `fim`, `tipo` e `descricao`. Use `NULL AS tipo` ou `NULL AS descricao` quando necessário. A data deve ter tipo SQL `date` ou `datetime` e as matrículas devem manter o mesmo formato das solicitações.
 
 Adicione um bloco com nome diferente para cada fonte complementar da agenda. O aplicativo relê o arquivo a cada teste ou execução, aplica automaticamente os filtros de matrícula e data e inclui os dias vizinhos. Todas as consultas precisam funcionar para que a agenda seja considerada completa. A configuração anterior por `sql_server.views` continua disponível em instalações que já a utilizam sem `query_file`.
 

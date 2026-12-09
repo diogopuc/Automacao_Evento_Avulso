@@ -6,6 +6,12 @@ Este arquivo concentra as alterações funcionais do projeto. Use versionamento 
 - incremente o terceiro número para correções e ajustes sem mudança de escopo;
 - registre a versão mais recente no topo, com uma frase clara sobre o impacto da alteração.
 
+## v1.15.1 - 2026-12-09
+
+### Alterado
+
+- Configurada a view `[ANALYTICS_AT].[Relatório de Atividades do Docente]` para a consulta de agenda com filtro de datas por execução.
+
 ## v1.15.0 - 2026-12-09
 
 ### Adicionado

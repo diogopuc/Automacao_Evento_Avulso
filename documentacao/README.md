@@ -2,7 +2,7 @@
 
 Aplicação desktop para consolidar solicitações letivas de Eventos Avulsos e verificar conflitos e descansos com a agenda docente. A fonte da agenda pode ser uma planilha Excel local para testes ou views consultadas diretamente no SQL Server.
 
-Consulte [CHANGELOG.md](CHANGELOG.md) para o histórico de versões e alterações funcionais.
+Consulte [CHANGELOG.md](CHANGELOG.md) para o histórico de versões e [PADRAO_VISUAL.md](PADRAO_VISUAL.md) para o padrão de interface compartilhado com os projetos da PUCPR.
 
 ## Instalação no Windows
 

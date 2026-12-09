@@ -12,21 +12,48 @@
 <body>
   <a class="skip" href="#conteudo">Ir ao conteúdo</a>
   <header class="topbar">
-    <div class="shell masthead">
-      <div class="brand"><img src="/assets/logoPUCPRBranca.png" alt="" width="35" height="35"><span>PUCPR</span></div>
-      <span class="department">Controle Acadêmico</span>
-      <a class="mast-link" href="#relatorios">Relatórios</a>
+    <button class="menu-toggle" id="menu-toggle" type="button" aria-controls="navigation" aria-expanded="true" aria-label="Fechar menu" hidden>
+      <span class="menu-icon" aria-hidden="true"></span>
+    </button>
+    <img class="brand-logo" src="/assets/logoPUCPRBranca.png" alt="" width="36" height="36">
+    <div class="brand">
+      <strong>Eventos Avulsos</strong>
+      <span>PUCPR · Controle Acadêmico</span>
     </div>
   </header>
 
-  <main class="shell" id="conteudo">
+  <div class="app-layout" id="layout">
+    <nav class="navigation" id="navigation" aria-label="Navegação principal">
+      <div class="nav-group">
+        <p>Operação</p>
+        <a href="#verificacao" aria-current="location"><span class="nav-icon icon-grid" aria-hidden="true"></span>Verificação</a>
+        <a href="#acompanhamento"><span class="nav-icon icon-progress" aria-hidden="true"></span>Acompanhamento</a>
+      </div>
+      <div class="nav-group">
+        <p>Arquivos</p>
+        <a href="#relatorios"><span class="nav-icon icon-file" aria-hidden="true"></span>Relatórios</a>
+        <a href="#pastas"><span class="nav-icon icon-folder" aria-hidden="true"></span>Pastas do projeto</a>
+      </div>
+    </nav>
+
+  <main class="workspace" id="conteudo" tabindex="-1">
     <div class="intro">
-      <h1>Eventos Avulsos</h1>
-      <p>Verifique conflitos de horário e intervalos de descanso nas solicitações letivas.</p>
+      <h1>Verificação de solicitações letivas</h1>
+      <p>Conflitos de horário, intrajornada e interjornada na agenda docente.</p>
     </div>
 
-    <div class="workspace">
-      <section class="panel" aria-labelledby="setup-title">
+    <section class="panel quick-actions" aria-labelledby="action-title">
+      <h2 id="action-title">Ações rápidas</h2>
+      <div class="form-actions">
+        <button form="run-form" type="submit" class="primary" id="run" disabled>Executar verificação</button>
+        <button type="button" id="validate" disabled>Validar base</button>
+        <button type="button" id="preview" disabled>Conferir solicitações</button>
+        <button type="button" id="cancel" hidden>Cancelar execução</button>
+      </div>
+    </section>
+
+    <div class="verification-grid">
+      <section class="panel" id="verificacao" tabindex="-1" aria-labelledby="setup-title">
         <div class="panel-heading"><h2 id="setup-title">Configurar verificação</h2></div>
         <form id="run-form">
           <div class="fields">
@@ -65,55 +92,59 @@
             </div>
             <p class="error" id="error" role="alert" hidden></p>
           </div>
-          <div class="form-actions">
-            <button type="submit" class="primary" id="run" disabled>Executar verificação</button>
-            <button type="button" id="validate" disabled>Validar base</button>
-            <button type="button" id="preview" disabled>Conferir solicitações</button>
-            <button type="button" id="cancel" hidden>Cancelar</button>
-          </div>
         </form>
       </section>
 
-      <aside class="sidebar" aria-label="Execução e arquivos">
-        <section class="panel" aria-labelledby="status-title">
-          <div class="panel-heading"><h2 id="status-title">Acompanhamento</h2></div>
-          <div class="panel-content status-content">
-            <div class="status-line"><span id="badge" class="badge" data-state="idle">Aguardando</span><span id="percent">0%</span></div>
-            <progress id="progress" aria-label="Progresso da execução" max="100" value="0"></progress>
-            <p id="stage" class="hint" role="status">Configure a fonte da agenda e execute a verificação.</p>
-            <dl id="metrics" class="metrics" hidden>
-              <div><dt>Letivas</dt><dd data-key="letivas"></dd></div>
-              <div><dt>Com conflito</dt><dd data-key="conflicts"></dd></div>
-              <div><dt>Sem conflito</dt><dd data-key="no_conflicts"></dd></div>
-              <div><dt>Não verificadas</dt><dd data-key="not_verified"></dd></div>
-            </dl>
-          </div>
-        </section>
-
-        <section class="panel" id="relatorios" aria-labelledby="reports-title">
-          <div class="panel-heading"><h2 id="reports-title">Relatórios</h2></div>
-          <div class="panel-content reports">
-            <p class="hint" id="reports-empty">Os arquivos ficam disponíveis ao concluir a verificação.</p>
-            <a href="/api/reports/letivas" id="letivas-report" class="report-link" hidden>Baixar irregularidades letivas</a>
-            <a href="/api/reports/detalhes" id="detalhes-report" class="report-link" hidden>Baixar detalhes da execução</a>
-          </div>
-        </section>
-
-        <details class="panel folders">
-          <summary>Pastas do projeto</summary>
-          <dl class="panel-content">
-            <dt>Solicitações</dt><dd id="input-directory">—</dd>
-            <dt>Resultados</dt><dd id="output-directory">—</dd>
+      <section class="panel" id="acompanhamento" tabindex="-1" aria-labelledby="status-title">
+        <div class="panel-heading"><h2 id="status-title">Acompanhamento</h2></div>
+        <div class="panel-content status-content">
+          <div class="status-line"><span id="badge" class="badge" data-state="idle">Aguardando</span><span id="percent">0%</span></div>
+          <progress id="progress" aria-label="Progresso da execução" max="100" value="0"></progress>
+          <p id="stage" class="hint" role="status">Configure a fonte da agenda e execute a verificação.</p>
+          <dl id="metrics" class="metrics" hidden>
+            <div><dt>Letivas</dt><dd data-key="letivas"></dd></div>
+            <div class="metric-error"><dt>Com conflito</dt><dd data-key="conflicts"></dd></div>
+            <div class="metric-success"><dt>Sem conflito</dt><dd data-key="no_conflicts"></dd></div>
+            <div class="metric-warning"><dt>Não verificadas</dt><dd data-key="not_verified"></dd></div>
           </dl>
-        </details>
-      </aside>
+        </div>
+      </section>
     </div>
 
-    <details class="panel log-panel" id="log-panel" hidden>
+    <section class="panel" id="relatorios" tabindex="-1" aria-labelledby="reports-title">
+      <div class="panel-heading"><h2 id="reports-title">Relatórios</h2></div>
+      <div class="table-wrap">
+        <table class="report-table">
+          <thead><tr><th scope="col">Relatório</th><th scope="col">Ação</th></tr></thead>
+          <tbody>
+            <tr id="letivas-row" hidden>
+              <th scope="row">Irregularidades letivas <span class="report-filename">irregularidades_let_ev.xlsx</span></th>
+              <td><a href="/api/reports/letivas" class="report-link" aria-label="Baixar irregularidades letivas">Baixar Excel</a></td>
+            </tr>
+            <tr id="detalhes-row" hidden>
+              <th scope="row">Detalhes da execução <span class="report-filename">detalhes_irregularidades_EV.xlsx</span></th>
+              <td><a href="/api/reports/detalhes" class="report-link" aria-label="Baixar detalhes da execução">Baixar Excel</a></td>
+            </tr>
+            <tr id="reports-empty"><td colspan="2" class="hint">Os arquivos ficam disponíveis ao concluir a verificação.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <details class="panel folders" id="pastas" tabindex="-1">
+      <summary>Pastas do projeto</summary>
+      <dl class="panel-content">
+        <dt>Solicitações</dt><dd id="input-directory">–</dd>
+        <dt>Resultados</dt><dd id="output-directory">–</dd>
+      </dl>
+    </details>
+
+    <details class="panel" id="log-panel" hidden>
       <summary>Registro da execução</summary>
       <pre id="logs" tabindex="0"></pre>
     </details>
   </main>
-  <footer class="shell footer">PUCPR · Controle Acadêmico</footer>
+    <footer class="footer"><span>PUCPR · Controle Acadêmico</span><span>Eventos Avulsos</span></footer>
+  </div>
 </body>
 </html>

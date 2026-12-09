@@ -6,6 +6,13 @@ Este arquivo concentra as alterações funcionais do projeto. Use versionamento 
 - incremente o terceiro número para correções e ajustes sem mudança de escopo;
 - registre a versão mais recente no topo, com uma frase clara sobre o impacto da alteração.
 
+## v1.17.0 - 2026-12-09
+
+### Alterado
+
+- Interface web alinhada ao padrão do Portal de Pendências Docentes da PUCPR, com cabeçalho bordô, navegação lateral recolhível, ações rápidas e relatórios em tabela.
+- Padrão visual registrado em `documentacao/PADRAO_VISUAL.md` para reutilização em outros projetos.
+
 ## v1.16.1 - 2026-12-09
 
 ### Corrigido

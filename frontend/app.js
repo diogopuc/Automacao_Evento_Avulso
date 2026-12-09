@@ -1,5 +1,9 @@
 const $ = (id) => document.getElementById(id);
 const form = $('run-form');
+const navigation = $('navigation');
+const menuToggle = $('menu-toggle');
+const menuLinks = [...navigation.querySelectorAll('a')];
+const compactLayout = window.matchMedia('(max-width: 48rem)');
 const states = {
   idle: 'Aguardando', running: 'Em execução', cancelling: 'Cancelando',
   cancelled: 'Cancelado', completed: 'Concluído', failed: 'Falha',
@@ -12,6 +16,39 @@ let writing = false;
 let busy = false;
 let ignorePoll = 0;
 let disconnected = false;
+
+function setMenu(open) {
+  navigation.hidden = !open;
+  $('layout').classList.toggle('menu-collapsed', !open);
+  menuToggle.setAttribute('aria-expanded', String(open));
+  menuToggle.setAttribute('aria-label', open ? 'Fechar menu' : 'Abrir menu');
+}
+
+function syncNavigation() {
+  const selected = menuLinks.find((link) => link.hash === location.hash) ?? menuLinks[0];
+  for (const link of menuLinks) link.removeAttribute('aria-current');
+  selected.setAttribute('aria-current', 'location');
+  if (location.hash === '#pastas') $('pastas').open = true;
+}
+
+menuToggle.addEventListener('click', () => setMenu(navigation.hidden));
+navigation.addEventListener('click', (event) => {
+  const link = event.target.closest('a');
+  if (!link) return;
+  if (link.hash === '#pastas') $('pastas').open = true;
+  if (compactLayout.matches) setMenu(false);
+});
+navigation.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape') {
+    setMenu(false);
+    menuToggle.focus();
+  }
+});
+compactLayout.addEventListener('change', ({ matches }) => setMenu(!matches));
+window.addEventListener('hashchange', syncNavigation);
+menuToggle.hidden = false;
+setMenu(!compactLayout.matches);
+syncNavigation();
 
 async function request(path, payload) {
   const options = payload === undefined ? {} : {
@@ -45,9 +82,9 @@ function syncForm() {
 }
 
 function updateReports() {
-  for (const key of reportKeys) $(`${key}-report`).hidden = busy || !available[key];
+  for (const key of reportKeys) $(`${key}-row`).hidden = busy || !available[key];
   $('reports-empty').hidden = !busy && reportKeys.some((key) => available[key]);
-  $('reports-empty').textContent = busy ? 'Os arquivos ficam disponíveis ao concluir a verificação.' : 'Nenhum relatório disponível nesta pasta.';
+  $('reports-empty').cells[0].textContent = busy ? 'Os arquivos ficam disponíveis ao concluir a verificação.' : 'Nenhum relatório disponível nesta pasta.';
 }
 
 function render(state) {

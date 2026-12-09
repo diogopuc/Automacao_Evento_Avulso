@@ -100,6 +100,12 @@ def test_web_runs_a_workbook_check_and_serves_both_reports(tmp_path, monkeypatch
             workbook = load_workbook(io.BytesIO(request("/api/reports/letivas")))
             assert workbook.sheetnames == ["Letivas"]
             workbook.close()
+            report = json.loads(request("/api/reports/letivas/preview?page=2"))
+            assert (report["total"], report["page"]) == (1, 1)
+            result_column = report["columns"].index("Resultado da verificação")
+            assert report["rows"][0][result_column].startswith("Conflito")
+            assert b'data-page="/relatorios"' in request("/relatorios")
+            assert json.loads(request("/api/config"))["folders"]["output"]["exists"]
             workbook = load_workbook(io.BytesIO(request("/api/reports/detalhes")))
             assert "Detalhamento de conflitos" in workbook.sheetnames
             workbook.close()

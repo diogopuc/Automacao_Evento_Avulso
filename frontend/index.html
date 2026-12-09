@@ -26,19 +26,21 @@
     <nav class="navigation" id="navigation" aria-label="Navegação principal">
       <div class="nav-group">
         <p>Operação</p>
-        <a href="#verificacao" aria-current="location"><span class="nav-icon icon-grid" aria-hidden="true"></span>Verificação</a>
-        <a href="#acompanhamento"><span class="nav-icon icon-progress" aria-hidden="true"></span>Acompanhamento</a>
+        <a href="/verificacao" aria-current="page"><span class="nav-icon icon-grid" aria-hidden="true"></span>Verificação</a>
+        <a href="/acompanhamento"><span class="nav-icon icon-progress" aria-hidden="true"></span>Acompanhamento</a>
       </div>
       <div class="nav-group">
         <p>Arquivos</p>
-        <a href="#relatorios"><span class="nav-icon icon-file" aria-hidden="true"></span>Relatórios</a>
-        <a href="#pastas"><span class="nav-icon icon-folder" aria-hidden="true"></span>Pastas do projeto</a>
+        <a href="/relatorios"><span class="nav-icon icon-file" aria-hidden="true"></span>Relatórios</a>
+        <a href="/pastas"><span class="nav-icon icon-folder" aria-hidden="true"></span>Pastas do projeto</a>
       </div>
     </nav>
 
   <main class="workspace" id="conteudo" tabindex="-1">
+    <p class="error page-error" id="error" role="alert" hidden></p>
+    <section class="page" data-page="/verificacao" aria-labelledby="verification-heading">
     <div class="intro">
-      <h1>Verificação de solicitações letivas</h1>
+      <h1 id="verification-heading" tabindex="-1">Verificação de solicitações letivas</h1>
       <p>Conflitos de horário, intrajornada e interjornada na agenda docente.</p>
     </div>
 
@@ -48,12 +50,11 @@
         <button form="run-form" type="submit" class="primary" id="run" disabled>Executar verificação</button>
         <button type="button" id="validate" disabled>Validar base</button>
         <button type="button" id="preview" disabled>Conferir solicitações</button>
-        <button type="button" id="cancel" hidden>Cancelar execução</button>
+        <a href="/acompanhamento" id="follow-run" class="action-link" hidden>Acompanhar execução</a>
       </div>
     </section>
 
-    <div class="verification-grid">
-      <section class="panel" id="verificacao" tabindex="-1" aria-labelledby="setup-title">
+      <section class="panel" aria-labelledby="setup-title">
         <div class="panel-heading"><h2 id="setup-title">Configurar verificação</h2></div>
         <form id="run-form">
           <div class="fields">
@@ -93,13 +94,18 @@
               <p id="mapping-file" class="hint" role="status"></p>
               <dl id="mapping-fields"></dl>
             </div>
-            <p class="error" id="error" role="alert" hidden></p>
           </div>
         </form>
       </section>
+    </section>
 
+    <section class="page" data-page="/acompanhamento" aria-labelledby="monitor-heading" hidden>
+      <div class="intro">
+        <h1 id="monitor-heading" tabindex="-1">Acompanhamento</h1>
+        <p>Progresso e logs da execução atual.</p>
+      </div>
       <section class="panel" id="acompanhamento" tabindex="-1" aria-labelledby="status-title">
-        <div class="panel-heading"><h2 id="status-title">Acompanhamento</h2></div>
+        <div class="panel-heading"><h2 id="status-title">Situação da execução</h2></div>
         <div class="panel-content status-content">
           <div class="status-line"><span id="badge" class="badge" data-state="idle">Aguardando</span><span id="percent">0%</span></div>
           <progress id="progress" aria-label="Progresso da execução" max="100" value="0"></progress>
@@ -110,12 +116,41 @@
             <div class="metric-success"><dt>Sem conflito</dt><dd data-key="no_conflicts"></dd></div>
             <div class="metric-warning"><dt>Não verificadas</dt><dd data-key="not_verified"></dd></div>
           </dl>
+          <div class="form-actions">
+            <button type="button" id="cancel" hidden>Cancelar execução</button>
+            <a href="/relatorios" class="action-link" id="view-results" hidden>Ver relatório gerado</a>
+          </div>
         </div>
       </section>
-    </div>
+      <section class="panel" aria-labelledby="logs-heading">
+        <div class="panel-heading"><h2 id="logs-heading">Logs da execução</h2></div>
+        <p id="logs-empty" class="panel-content hint">Os logs aparecem quando uma verificação é iniciada.</p>
+        <pre id="logs" tabindex="0" aria-label="Últimas mensagens do log" hidden></pre>
+      </section>
+    </section>
 
-    <section class="panel" id="relatorios" tabindex="-1" aria-labelledby="reports-title">
-      <div class="panel-heading"><h2 id="reports-title">Relatórios</h2></div>
+    <section class="page" data-page="/relatorios" aria-labelledby="reports-heading" hidden>
+      <div class="intro">
+        <h1 id="reports-heading" tabindex="-1">Relatórios</h1>
+        <p>Resultados da última verificação salva, incluindo conflitos e validações de jornada.</p>
+      </div>
+      <section class="panel" aria-labelledby="report-preview-heading">
+        <div class="panel-heading"><h2 id="report-preview-heading">Solicitações letivas</h2></div>
+        <p id="report-message" class="panel-content hint" role="status">Carregando relatório…</p>
+        <div class="table-wrap" id="report-preview" tabindex="0" aria-label="Tabela de solicitações letivas" hidden>
+          <table class="report-table preview-table">
+            <thead id="preview-head"></thead>
+            <tbody id="preview-body"></tbody>
+          </table>
+        </div>
+        <div class="panel-content pagination" id="pagination" hidden>
+          <button type="button" id="previous-page">Anterior</button>
+          <span id="page-info" role="status"></span>
+          <button type="button" id="next-page">Próxima</button>
+        </div>
+      </section>
+    <section class="panel" aria-labelledby="reports-title">
+      <div class="panel-heading"><h2 id="reports-title">Arquivos para download</h2></div>
       <div class="table-wrap">
         <table class="report-table">
           <thead><tr><th scope="col">Relatório</th><th scope="col">Ação</th></tr></thead>
@@ -133,19 +168,16 @@
         </table>
       </div>
     </section>
+    </section>
 
-    <details class="panel folders" id="pastas" tabindex="-1">
-      <summary>Pastas do projeto</summary>
-      <dl class="panel-content">
-        <dt>Solicitações</dt><dd id="input-directory">–</dd>
-        <dt>Resultados</dt><dd id="output-directory">–</dd>
-      </dl>
-    </details>
-
-    <details class="panel" id="log-panel" hidden>
-      <summary>Registro da execução</summary>
-      <pre id="logs" tabindex="0"></pre>
-    </details>
+    <section class="page" data-page="/pastas" aria-labelledby="folders-heading" hidden>
+      <div class="intro"><h1 id="folders-heading" tabindex="-1">Pastas do projeto</h1></div>
+      <section class="panel" aria-labelledby="folder-paths-heading">
+        <div class="panel-heading"><h2 id="folder-paths-heading">Localização dos arquivos</h2></div>
+        <p id="folder-message" class="panel-content hint" role="status">Carregando pastas…</p>
+        <dl id="folder-list" class="panel-content folder-list" hidden></dl>
+      </section>
+    </section>
   </main>
     <footer class="footer"><span>PUCPR · Controle Acadêmico</span><span>Eventos Avulsos</span></footer>
   </div>

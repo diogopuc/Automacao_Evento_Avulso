@@ -3,6 +3,7 @@ const form = $('run-form');
 const navigation = $('navigation');
 const menuToggle = $('menu-toggle');
 const menuLinks = [...navigation.querySelectorAll('a')];
+const pages = [...document.querySelectorAll('[data-page]')];
 const compactLayout = window.matchMedia('(max-width: 48rem)');
 const states = {
   idle: 'Aguardando', running: 'Em execução', cancelling: 'Cancelando',
@@ -16,6 +17,10 @@ let writing = false;
 let busy = false;
 let ignorePoll = 0;
 let disconnected = false;
+let pagePath;
+let reportPage = 1;
+let reportRevision = 0;
+let reportStatus;
 
 function setMenu(open) {
   navigation.hidden = !open;
@@ -24,19 +29,35 @@ function setMenu(open) {
   menuToggle.setAttribute('aria-label', open ? 'Fechar menu' : 'Abrir menu');
 }
 
-function syncNavigation() {
-  const selected = menuLinks.find((link) => link.hash === location.hash) ?? menuLinks[0];
+function navigate(path, focus = false) {
+  const selected = menuLinks.find((link) => link.pathname === path) ?? menuLinks[0];
+  pagePath = selected.pathname;
+  for (const page of pages) page.hidden = page.dataset.page !== pagePath;
   for (const link of menuLinks) link.removeAttribute('aria-current');
-  selected.setAttribute('aria-current', 'location');
-  if (location.hash === '#pastas') $('pastas').open = true;
+  selected.setAttribute('aria-current', 'page');
+  const heading = pages.find((page) => !page.hidden).querySelector('h1');
+  document.title = `${heading.textContent} | Eventos Avulsos · PUCPR`;
+  if (compactLayout.matches) setMenu(false);
+  if (focus) {
+    heading.focus({ preventScroll: true });
+    window.scrollTo(0, 0);
+  }
+  if (pagePath === '/relatorios' && ready) loadReport(reportPage);
+  if (pagePath === '/pastas' && ready) loadFolders();
 }
 
 menuToggle.addEventListener('click', () => setMenu(navigation.hidden));
-navigation.addEventListener('click', (event) => {
-  const link = event.target.closest('a');
-  if (!link) return;
-  if (link.hash === '#pastas') $('pastas').open = true;
-  if (compactLayout.matches) setMenu(false);
+function goTo(path) {
+  if (location.pathname !== path) history.pushState(null, '', path);
+  navigate(path, true);
+}
+
+document.addEventListener('click', (event) => {
+  const link = event.target.closest('a[href]');
+  if (!link || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+  if (link.origin !== location.origin || !menuLinks.some((item) => item.pathname === link.pathname) || link.hash) return;
+  event.preventDefault();
+  goTo(link.pathname);
 });
 navigation.addEventListener('keydown', (event) => {
   if (event.key === 'Escape') {
@@ -45,10 +66,10 @@ navigation.addEventListener('keydown', (event) => {
   }
 });
 compactLayout.addEventListener('change', ({ matches }) => setMenu(!matches));
-window.addEventListener('hashchange', syncNavigation);
+window.addEventListener('popstate', () => navigate(location.pathname, true));
 menuToggle.hidden = false;
 setMenu(!compactLayout.matches);
-syncNavigation();
+navigate(location.pathname === '/' ? location.hash.replace('#', '/') : location.pathname);
 
 async function request(path, payload) {
   const options = payload === undefined ? {} : {
@@ -74,6 +95,7 @@ function syncForm() {
   $('profile').disabled = locked;
   for (const id of ['excel-path', 'select-excel', 'start', 'end']) $(id).disabled = sql || locked;
   $('run').disabled = locked;
+  $('follow-run').hidden = !busy;
   $('validate').disabled = locked;
   $('validate').hidden = busy;
   $('preview').disabled = locked;
@@ -85,6 +107,109 @@ function updateReports() {
   for (const key of reportKeys) $(`${key}-row`).hidden = busy || !available[key];
   $('reports-empty').hidden = !busy && reportKeys.some((key) => available[key]);
   $('reports-empty').cells[0].textContent = busy ? 'Os arquivos ficam disponíveis ao concluir a verificação.' : 'Nenhum relatório disponível nesta pasta.';
+}
+
+const resultColumns = new Set(['Resultado da verificação', 'Validação intrajornada', 'Validação interjornada']);
+
+async function loadReport(page) {
+  const revision = ++reportRevision;
+  const message = $('report-message');
+  $('report-preview').hidden = true;
+  $('pagination').hidden = true;
+  message.hidden = false;
+  if (busy || !available.letivas) {
+    message.textContent = busy ? 'Aguarde o término da execução.' : 'Execute uma verificação para gerar o relatório.';
+    return;
+  }
+  message.textContent = 'Carregando relatório…';
+  try {
+    const report = await request(`/api/reports/letivas/preview?page=${page}`);
+    if (revision !== reportRevision) return;
+    if (!report.total) {
+      message.textContent = 'O relatório não contém solicitações letivas.';
+      return;
+    }
+    const heading = document.createElement('tr');
+    for (const title of report.columns) {
+      const cell = document.createElement('th');
+      cell.scope = 'col';
+      cell.textContent = title;
+      heading.append(cell);
+    }
+    const rows = report.rows.map((values) => {
+      const row = document.createElement('tr');
+      values.forEach((value, index) => {
+        const cell = row.insertCell();
+        cell.textContent = value ?? '';
+        if (resultColumns.has(report.columns[index])) {
+          cell.classList.add('result-cell');
+          if (/^(Conflito|Não conforme)/.test(String(value))) cell.classList.add('result-conflict');
+        }
+      });
+      return row;
+    });
+    $('preview-head').replaceChildren(heading);
+    $('preview-body').replaceChildren(...rows);
+    reportPage = report.page;
+    $('page-info').textContent = `Página ${report.page} de ${report.pages} · ${report.total} solicitações`;
+    $('previous-page').disabled = report.page === 1;
+    $('next-page').disabled = report.page === report.pages;
+    $('pagination').hidden = false;
+    $('report-preview').hidden = false;
+    $('report-preview').scrollLeft = 0;
+    message.hidden = true;
+  } catch (error) {
+    if (revision === reportRevision) message.textContent = error.message;
+  }
+}
+
+$('previous-page').addEventListener('click', () => loadReport(reportPage - 1));
+$('next-page').addEventListener('click', () => loadReport(reportPage + 1));
+
+const folderLabels = {
+  input: 'Entrada das solicitações', data: 'Bases e consultas', output: 'Resultados',
+  versions: 'Versionamento', logs: 'Logs',
+};
+
+async function loadFolders() {
+  const list = $('folder-list');
+  const message = $('folder-message');
+  try {
+    const { folders } = await request('/api/config');
+    const rows = Object.entries(folderLabels).map(([key, label]) => {
+      const row = document.createElement('div');
+      const name = document.createElement('dt');
+      const info = document.createElement('dd');
+      const path = document.createElement('span');
+      name.textContent = label;
+      path.textContent = folders[key].path;
+      info.append(path);
+      if (folders[key].exists) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.textContent = 'Abrir no Explorador';
+        button.setAttribute('aria-label', `Abrir pasta ${label} no Explorador`);
+        button.addEventListener('click', async () => {
+          showError();
+          try { await request('/api/open-folder', { folder: key }); }
+          catch (error) { showError(error.message); }
+        });
+        info.append(button);
+      } else {
+        const hint = document.createElement('small');
+        hint.textContent = 'Pasta ainda indisponível';
+        info.append(hint);
+      }
+      row.append(name, info);
+      return row;
+    });
+    list.replaceChildren(...rows);
+    list.hidden = false;
+    message.hidden = true;
+  } catch (error) {
+    message.textContent = error.message;
+    message.hidden = false;
+  }
 }
 
 function render(state) {
@@ -102,12 +227,16 @@ function render(state) {
   for (const cell of $('metrics').querySelectorAll('[data-key]')) {
     cell.textContent = state.summary?.[cell.dataset.key]?.toLocaleString('pt-BR') ?? '';
   }
-  $('log-panel').hidden = !state.logs.length;
+  $('logs').hidden = !state.logs.length;
+  $('logs-empty').hidden = Boolean(state.logs.length);
+  $('view-results').hidden = state.status !== 'completed';
   const logs = state.logs.join('\n');
   if ($('logs').textContent !== logs) $('logs').textContent = logs;
   if (state.status === 'completed') available = { letivas: true, detalhes: true };
   updateReports();
   syncForm();
+  if (pagePath === '/relatorios' && reportStatus !== state.status) loadReport(busy ? 1 : reportPage);
+  reportStatus = state.status;
 }
 
 async function act(path, options) {
@@ -122,6 +251,7 @@ async function act(path, options) {
     const state = await request(path, options);
     writing = false;
     render(state);
+    if (path === '/api/run') goTo('/acompanhamento');
   } catch (error) {
     writing = false;
     syncForm();
@@ -200,10 +330,9 @@ async function poll() {
       $('profile').replaceChildren(...config.profiles.map((profile) => new Option(profile.name, profile.id)));
       form.elements.source.value = config.source === 'sql' ? 'sql' : 'excel';
       $('excel-path').value = config.excelPath;
-      $('input-directory').textContent = config.inputDirectory;
-      $('output-directory').textContent = config.outputDirectory;
       available = config.reports;
       ready = true;
+      if (pagePath === '/pastas') loadFolders();
       showError();
     }
     if (!writing) {

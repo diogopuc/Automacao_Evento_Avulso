@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import shutil
 import sys
 import threading
@@ -9,13 +10,16 @@ import webbrowser
 from collections import deque
 from contextlib import suppress
 from dataclasses import asdict
+from datetime import date, datetime, time, timedelta
 from http import HTTPStatus
 from http.client import HTTPConnection, HTTPException
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 from zipfile import BadZipFile
 from uuid import uuid4
+
+from openpyxl import load_workbook
 
 from .config import application_root, load_config, profiles, source_folders
 from .discovery import discover_excel_files, validate_input_directory
@@ -29,6 +33,7 @@ from .sql_source import inspect_sql_sources
 
 ROOT = application_root()
 FRONTEND = ROOT / "frontend"
+PAGES = {"/", "/verificacao", "/acompanhamento", "/relatorios", "/pastas"}
 REPORTS = {
     "letivas": "irregularidades_let_ev.xlsx",
     "detalhes": "detalhes_irregularidades_EV.xlsx",
@@ -49,6 +54,47 @@ def directories(config: dict) -> tuple[Path, Path]:
         ROOT / (config.get("input_directory") or "."),
         ROOT / (config.get("output_directory") or "resultados"),
     )
+
+
+def project_folders(config: dict) -> dict[str, Path]:
+    inputs, output = directories(config)
+    return {"input": inputs, "data": ROOT / "dados", "output": output,
+            "versions": output / "versionamento", "logs": output / "logs"}
+
+
+def report_cell(value):
+    if isinstance(value, datetime):
+        return value.strftime("%d/%m/%Y %H:%M")
+    if isinstance(value, date):
+        return value.strftime("%d/%m/%Y")
+    if isinstance(value, time):
+        return value.strftime("%H:%M")
+    return str(value) if isinstance(value, timedelta) else value
+
+
+def read_letivas_report(path: Path, query: str) -> dict:
+    page_size = 25
+    try:
+        page = max(1, int(parse_qs(query).get("page", ["1"])[0]))
+    except ValueError:
+        page = 1
+    with path.open("rb") as file:
+        workbook = load_workbook(file, read_only=True, data_only=True)
+        try:
+            if "Letivas" not in workbook.sheetnames:
+                raise ValueError("A aba Letivas não está disponível no relatório.")
+            sheet = workbook["Letivas"]
+            columns = next(sheet.iter_rows(max_row=1, values_only=True), ())
+            total = max(0, sheet.max_row - 1)
+            pages = max(1, (total + page_size - 1) // page_size)
+            page = min(page, pages)
+            first = 2 + (page - 1) * page_size
+            rows = [[report_cell(value) for value in row] for row in sheet.iter_rows(
+                min_row=first, max_row=min(sheet.max_row, first + page_size - 1), values_only=True,
+            )] if total else []
+            return {"columns": columns, "rows": rows, "total": total, "page": page, "pages": pages}
+        finally:
+            workbook.close()
 
 
 def excel_base(options: dict) -> Path:
@@ -247,11 +293,12 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self) -> None:
         if not self._local():
             return
-        path = urlsplit(self.path).path
+        url = urlsplit(self.path)
+        path = url.path
         report = path.removeprefix("/api/reports/") if path.startswith("/api/reports/") else ""
         try:
-            if path in STATIC:
-                file, content_type = STATIC[path]
+            if path in STATIC or path in PAGES:
+                file, content_type = STATIC["/" if path in PAGES else path]
                 data = file.read_bytes()
                 self._headers(content_type, len(data))
                 self.wfile.write(data)
@@ -259,14 +306,23 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(self.server.execution.snapshot())
             elif path == "/api/config":
                 config = load_config()
-                input_dir, output_dir = directories(config)
+                _, output_dir = directories(config)
                 self._json({
                     "profiles": [{"id": p.id, "name": p.name} for p in profiles(config)],
                     "source": config.get("agenda_source", "excel"),
-                    "inputDirectory": str(input_dir.resolve()), "outputDirectory": str(output_dir.resolve()),
+                    "folders": {key: {"path": str(folder.resolve()), "exists": folder.is_dir()}
+                                for key, folder in project_folders(config).items()},
                     "excelPath": str(ROOT / "dados" / "base_dw.xlsx"),
                     "reports": {key: (output_dir / filename).is_file() for key, filename in REPORTS.items()},
                 })
+            elif path == "/api/reports/letivas/preview":
+                _, output_dir = directories(load_config())
+                with self.server.execution.lock:
+                    if self.server.execution.state["status"] in ("running", "cancelling"):
+                        self._json({"error": "Aguarde o término da execução."}, HTTPStatus.CONFLICT)
+                        return
+                    preview = read_letivas_report(output_dir / REPORTS["letivas"], url.query)
+                self._json(preview)
             elif report in REPORTS:
                 filename = REPORTS[report]
                 _, output_dir = directories(load_config())
@@ -283,7 +339,7 @@ class Handler(BaseHTTPRequestHandler):
                 self._json({"error": "Página não encontrada."}, HTTPStatus.NOT_FOUND)
         except FileNotFoundError:
             self._json({"error": "Arquivo ainda indisponível."}, HTTPStatus.NOT_FOUND)
-        except (OSError, ValueError) as exc:
+        except (OSError, ValueError, BadZipFile) as exc:
             if not isinstance(exc, (BrokenPipeError, ConnectionResetError)):
                 self._json({"error": str(exc)}, HTTPStatus.INTERNAL_SERVER_ERROR)
 
@@ -309,6 +365,15 @@ class Handler(BaseHTTPRequestHandler):
                 return
             elif self.path == "/api/select-excel":
                 self._json({"excelPath": select_excel_path(options)})
+                return
+            elif self.path == "/api/open-folder":
+                folder = project_folders(load_config()).get(str(options.get("folder", "")))
+                if folder is None or not folder.is_dir():
+                    raise ValueError("A pasta do projeto ainda não está disponível.")
+                if sys.platform != "win32":
+                    raise ValueError("Abra o caminho exibido no gerenciador de arquivos.")
+                os.startfile(folder)
+                self._json({"opened": True})
                 return
             else:
                 self._json({"error": "Ação não encontrada."}, HTTPStatus.NOT_FOUND)

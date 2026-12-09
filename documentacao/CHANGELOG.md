@@ -6,6 +6,13 @@ Este arquivo concentra as alterações funcionais do projeto. Use versionamento 
 - incremente o terceiro número para correções e ajustes sem mudança de escopo;
 - registre a versão mais recente no topo, com uma frase clara sobre o impacto da alteração.
 
+## v1.18.0 - 2026-12-09
+
+### Adicionado
+
+- Páginas de Verificação, Acompanhamento, Relatórios e Pastas do projeto, acessíveis pelo menu lateral e por seus próprios endereços.
+- Prévia paginada da aba `Letivas` no navegador e atalhos para abrir as pastas do projeto no Explorador.
+
 ## v1.17.1 - 2026-12-09
 
 ### Corrigido

@@ -61,7 +61,11 @@ h1, h2, p, dl, dd { margin: 0; }
 h1, h2 { font-family: var(--heading); }
 h1 { color: var(--brand); font-size: clamp(1.45rem, 3vw, 1.85rem); line-height: 1.2; font-weight: 700; }
 .intro p { color: var(--secondary); margin-top: .55rem; }
-.verification-grid { display: grid; grid-template-columns: minmax(0, 1.85fr) minmax(15rem, 1fr); gap: 1.25rem; align-items: start; }
+.page { display: grid; min-width: 0; gap: 1.15rem; }
+.page-error { padding: .75rem 1rem; border: 1px solid #e6a8ac; border-radius: var(--radius); background: #fff2f2; }
+.action-link { display: inline-flex; align-items: center; border: 1px solid var(--brand); border-radius: var(--radius); padding: .4rem .8rem; font-weight: 650; text-decoration: none; }
+.status-content .form-actions:has(> :not([hidden])) { margin-top: .45rem; }
+.status-content .form-actions:not(:has(> :not([hidden]))) { display: none; }
 .panel { border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); box-shadow: var(--card-shadow); min-width: 0; }
 .quick-actions { padding: 1.05rem 1.4rem; }
 .panel-heading { padding: .85rem 1.4rem; border-bottom: 1px solid var(--line); }
@@ -127,17 +131,23 @@ progress::-moz-progress-bar { background: var(--brand); border-radius: 8px; }
 .report-link { display: inline-block; padding: .4rem .65rem; border-radius: .35rem; background: var(--brand); color: white; font-weight: 650; text-decoration: none; }
 .report-link:hover { background: var(--brand-dark); }
 .report-link:focus-visible { outline-offset: 2px; }
+.preview-table :is(th, td):nth-child(2) { width: auto; white-space: normal; }
+.preview-table th, .preview-table td { min-width: 7rem; padding: .65rem .85rem; vertical-align: top; overflow-wrap: anywhere; }
+.preview-table .result-cell { min-width: 16rem; white-space: pre-wrap; }
+.preview-table .result-conflict { color: #a8071a; background: #ffe0e0; font-weight: 650; }
+.pagination { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; border-top: 1px solid var(--line); }
+.folder-list { display: grid; gap: 1rem; }
+.folder-list > div + div { border-top: 1px solid var(--line); padding-top: 1rem; }
+.folder-list dt { font-weight: 650; margin-bottom: .3rem; }
+.folder-list dd { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .65rem 1rem; color: var(--muted); }
+.folder-list dd span { overflow-wrap: anywhere; min-width: 0; }
 summary { cursor: pointer; padding: .9rem 1.4rem; font-weight: 650; }
 details[open] summary { border-bottom: 1px solid var(--line); }
-.folders dt { font-weight: 650; }
-.folders dd { overflow-wrap: anywhere; color: var(--muted); font-size: .9rem; margin-bottom: .65rem; }
-.folders dd:last-child { margin-bottom: 0; }
 pre { margin: 0; padding: 1rem 1.4rem; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 20rem; overflow: auto; font: .88rem/1.5 Consolas, monospace; color: var(--secondary); }
 .footer { grid-area: footer; display: flex; justify-content: space-between; flex-wrap: wrap; gap: .4rem 1rem; padding: .65rem var(--workspace-padding); border-top: 1px solid var(--navigation-line); background: var(--navigation); color: var(--navigation-text); font-size: .8rem; }
 
 @media (max-width: 65rem) {
   :root { --workspace-padding: 1.25rem; }
-  .verification-grid { grid-template-columns: 1fr; }
 }
 @media (max-width: 48rem) {
   .app-layout, .app-layout.menu-collapsed { grid-template: "nav" auto "main" 1fr "footer" auto / minmax(0, 1fr); }

@@ -1,0 +1,185 @@
+const $ = (id) => document.getElementById(id);
+const form = $('run-form');
+const states = {
+  idle: 'Aguardando', running: 'Em execução', cancelling: 'Cancelando',
+  cancelled: 'Cancelado', completed: 'Concluído', failed: 'Falha',
+};
+const reportKeys = ['letivas', 'detalhes'];
+const mappingLabels = { matricula: 'Matrícula', data: 'Data', inicio: 'Início', fim: 'Fim' };
+let available = {};
+let ready = false;
+let writing = false;
+let busy = false;
+let ignorePoll = 0;
+let disconnected = false;
+
+async function request(path, payload) {
+  const options = payload === undefined ? {} : {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
+  };
+  const response = await fetch(path, options);
+  const result = await response.json();
+  if (!response.ok) throw new Error(result.error || 'Não foi possível completar a solicitação.');
+  return result;
+}
+
+function showError(message = '') {
+  $('error').textContent = message;
+  $('error').hidden = !message;
+}
+
+function syncForm() {
+  const sql = form.elements.source.value === 'sql';
+  const locked = !ready || busy || writing || disconnected;
+  $('excel-fields').hidden = sql;
+  $('sql-hint').hidden = !sql;
+  $('source-options').disabled = locked;
+  $('profile').disabled = locked;
+  for (const id of ['excel-path', 'start', 'end']) $(id).disabled = sql || locked;
+  $('run').disabled = locked;
+  $('validate').disabled = locked;
+  $('validate').hidden = busy;
+  $('preview').disabled = locked;
+  $('preview').hidden = busy;
+  $('validate').textContent = sql ? 'Testar conexão e consultas' : 'Validar base';
+}
+
+function updateReports() {
+  for (const key of reportKeys) $(`${key}-report`).hidden = busy || !available[key];
+  $('reports-empty').hidden = !busy && reportKeys.some((key) => available[key]);
+  $('reports-empty').textContent = busy ? 'Os arquivos ficam disponíveis ao concluir a verificação.' : 'Nenhum relatório disponível nesta pasta.';
+}
+
+function render(state) {
+  busy = state.status === 'running' || state.status === 'cancelling';
+  const warning = state.status === 'completed' && state.summary.status.toLowerCase().includes('pendências');
+  $('badge').textContent = warning ? 'Concluído com pendências' : states[state.status];
+  $('badge').dataset.state = warning ? 'warning' : state.status;
+  $('percent').textContent = `${state.progress}%`;
+  $('progress').value = state.progress;
+  const stage = state.status === 'idle' ? 'Configure a fonte da agenda e execute a verificação.' : state.stage;
+  if ($('stage').textContent !== stage) $('stage').textContent = stage;
+  $('cancel').hidden = !busy;
+  $('cancel').disabled = writing || state.status === 'cancelling' || state.progress >= 90;
+  $('metrics').hidden = !state.summary;
+  for (const cell of $('metrics').querySelectorAll('[data-key]')) {
+    cell.textContent = state.summary?.[cell.dataset.key]?.toLocaleString('pt-BR') ?? '';
+  }
+  $('log-panel').hidden = !state.logs.length;
+  const logs = state.logs.join('\n');
+  if ($('logs').textContent !== logs) $('logs').textContent = logs;
+  if (state.status === 'completed') available = { letivas: true, detalhes: true };
+  updateReports();
+  syncForm();
+}
+
+async function act(path, options) {
+  $('validation-result').hidden = true;
+  $('mapping').hidden = true;
+  writing = true;
+  ignorePoll += 1;
+  syncForm();
+  showError();
+  $('cancel').disabled = true;
+  try {
+    const state = await request(path, options);
+    writing = false;
+    render(state);
+  } catch (error) {
+    writing = false;
+    syncForm();
+    showError(error.message);
+  }
+}
+
+form.addEventListener('change', () => {
+  $('validation-result').hidden = true;
+  $('mapping').hidden = true;
+  syncForm();
+});
+form.addEventListener('submit', (event) => {
+  event.preventDefault();
+  if (!ready || writing || busy || disconnected) return;
+  act('/api/run', Object.fromEntries(new FormData(form)));
+});
+$('cancel').addEventListener('click', () => act('/api/cancel', {}));
+async function inspect(path, renderResult) {
+  if (!ready || writing || busy || disconnected) return;
+  const payload = Object.fromEntries(new FormData(form));
+  writing = true;
+  ignorePoll += 1;
+  syncForm();
+  showError();
+  const result = $('validation-result');
+  $('mapping').hidden = true;
+  result.textContent = 'Conferindo arquivos…';
+  result.hidden = false;
+  try {
+    renderResult(await request(path, payload));
+  } catch (error) {
+    result.hidden = true;
+    showError(error.message);
+  } finally {
+    writing = false;
+    syncForm();
+  }
+}
+
+$('validate').addEventListener('click', () => {
+  if (!$('excel-path').reportValidity()) return;
+  inspect('/api/validate-source', ({ message }) => { $('validation-result').textContent = message; });
+});
+$('preview').addEventListener('click', () => {
+  inspect('/api/preview', ({ count, file, sheet, mapping, missing }) => {
+    const fields = [];
+    for (const [key, label] of Object.entries(mappingLabels)) {
+      const name = document.createElement('dt');
+      const value = document.createElement('dd');
+      name.textContent = label;
+      value.textContent = mapping[key] ?? 'Coluna não localizada';
+      fields.push(name, value);
+    }
+    const folders = missing.length ? ` Pastas ausentes: ${missing.join(', ')}.` : '';
+    $('mapping-file').textContent = `Arquivos encontrados: ${count}. Prévia de ${file}, aba ${sheet}.${folders}`;
+    $('mapping-fields').replaceChildren(...fields);
+    $('validation-result').hidden = true;
+    $('mapping').hidden = false;
+  });
+});
+
+async function poll() {
+  const revision = ignorePoll;
+  try {
+    if (!ready) {
+      const config = await request('/api/config');
+      if (!config.profiles.length) throw new Error('Cadastre um perfil de template em config/config.json.');
+      $('profile').replaceChildren(...config.profiles.map((profile) => new Option(profile.name, profile.id)));
+      form.elements.source.value = config.source === 'sql' ? 'sql' : 'excel';
+      $('excel-path').value = config.excelPath;
+      $('input-directory').textContent = config.inputDirectory;
+      $('output-directory').textContent = config.outputDirectory;
+      available = config.reports;
+      ready = true;
+      showError();
+    }
+    if (!writing) {
+      const state = await request('/api/state');
+      if (revision === ignorePoll) {
+        if (disconnected) showError();
+        disconnected = false;
+        render(state);
+      }
+    }
+  } catch (error) {
+    if (revision === ignorePoll) {
+      disconnected = true;
+      syncForm();
+      showError(`Servidor local indisponível. ${error.message}`);
+    }
+  } finally {
+    setTimeout(poll, 1100);
+  }
+}
+
+syncForm();
+poll();

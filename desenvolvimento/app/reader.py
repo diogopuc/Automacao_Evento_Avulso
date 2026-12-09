@@ -62,9 +62,14 @@ def read_requests(path: Path, profile: Profile, token: CancellationToken) -> tup
 
 def preview_mapping(path: Path, profile: Profile, limit: int = 5) -> tuple[str, dict[str, str], list[list[object]]]:
     workbook = load_workbook(path, read_only=True, data_only=False, keep_vba=path.suffix.lower() == ".xlsm")
-    sheet, fields = resolve_profile_sheet(workbook, profile)
-    header_cells = next(sheet.iter_rows(min_row=profile.header_row, max_row=profile.header_row), ())
-    header_values = {cell.column: cell.value for cell in header_cells}
-    mapping = {field: f"{get_column_letter(column)} — {header_values.get(column, '')}" for field, column in fields.items()}
-    rows = [list(row) for row in sheet.iter_rows(min_row=profile.first_data_row, max_row=profile.first_data_row + limit - 1, values_only=True)]
-    return sheet.title, mapping, rows
+    try:
+        sheet, fields = resolve_profile_sheet(workbook, profile)
+        header_cells = next(sheet.iter_rows(min_row=profile.header_row, max_row=profile.header_row), ())
+        header_values = {cell.column: cell.value for cell in header_cells}
+        mapping = {field: f"{get_column_letter(column)} - {header_values.get(column, '')}" for field, column in fields.items()}
+        rows = []
+        if limit > 0:
+            rows = [list(row) for row in sheet.iter_rows(min_row=profile.first_data_row, max_row=profile.first_data_row + limit - 1, values_only=True)]
+        return sheet.title, mapping, rows
+    finally:
+        workbook.close()

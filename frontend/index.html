@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Eventos Avulsos | PUCPR</title>
+  <meta name="description" content="Verificação de solicitações letivas e agenda docente.">
+  <link rel="icon" href="/assets/favicon.png">
+  <link rel="stylesheet" href="/style.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#conteudo">Ir ao conteúdo</a>
+  <header class="topbar">
+    <div class="shell masthead">
+      <div class="brand"><img src="/assets/logoPUCPRBranca.png" alt="" width="35" height="35"><span>PUCPR</span></div>
+      <span class="department">Controle Acadêmico</span>
+      <a class="mast-link" href="#relatorios">Relatórios</a>
+    </div>
+  </header>
+
+  <main class="shell" id="conteudo">
+    <div class="intro">
+      <h1>Eventos Avulsos</h1>
+      <p>Verifique conflitos de horário e intervalos de descanso nas solicitações letivas.</p>
+    </div>
+
+    <div class="workspace">
+      <section class="panel" aria-labelledby="setup-title">
+        <div class="panel-heading"><h2 id="setup-title">Configurar verificação</h2></div>
+        <form id="run-form">
+          <div class="fields">
+            <fieldset id="source-options">
+              <legend>Fonte da agenda</legend>
+              <div class="choices">
+                <label class="choice"><input type="radio" name="source" value="excel" checked><span><strong>Excel</strong><small>Base local para testes</small></span></label>
+                <label class="choice"><input type="radio" name="source" value="sql"><span><strong>SQL Server</strong><small>Consulta ao Agenda Docente</small></span></label>
+              </div>
+            </fieldset>
+
+            <div class="field">
+              <label for="profile">Perfil de template</label>
+              <select id="profile" name="profile" required></select>
+            </div>
+
+            <div class="fields" id="excel-fields">
+              <div class="field">
+                <label for="excel-path">Caminho da base Excel</label>
+                <input id="excel-path" name="excelPath" spellcheck="false" required>
+              </div>
+              <fieldset aria-describedby="coverage-help">
+                <legend>Cobertura da base <span class="optional">Opcional</span></legend>
+                <div class="dates">
+                  <div class="field"><label for="start">Início</label><input type="date" id="start" name="start"></div>
+                  <div class="field"><label for="end">Fim</label><input type="date" id="end" name="end"></div>
+                </div>
+                <p class="hint" id="coverage-help">Informe o período completo da exportação para confirmar a ausência de conflitos.</p>
+              </fieldset>
+            </div>
+            <p id="sql-hint" class="source-note" hidden>O Agenda Docente é consultado para as datas das solicitações e os dias vizinhos.</p>
+            <p class="hint" id="validation-result" role="status" hidden></p>
+            <div id="mapping" class="source-note" hidden>
+              <p id="mapping-file" class="hint" role="status"></p>
+              <dl id="mapping-fields"></dl>
+            </div>
+            <p class="error" id="error" role="alert" hidden></p>
+          </div>
+          <div class="form-actions">
+            <button type="submit" class="primary" id="run" disabled>Executar verificação</button>
+            <button type="button" id="validate" disabled>Validar base</button>
+            <button type="button" id="preview" disabled>Conferir solicitações</button>
+            <button type="button" id="cancel" hidden>Cancelar</button>
+          </div>
+        </form>
+      </section>
+
+      <aside class="sidebar" aria-label="Execução e arquivos">
+        <section class="panel" aria-labelledby="status-title">
+          <div class="panel-heading"><h2 id="status-title">Acompanhamento</h2></div>
+          <div class="panel-content status-content">
+            <div class="status-line"><span id="badge" class="badge" data-state="idle">Aguardando</span><span id="percent">0%</span></div>
+            <progress id="progress" aria-label="Progresso da execução" max="100" value="0"></progress>
+            <p id="stage" class="hint" role="status">Configure a fonte da agenda e execute a verificação.</p>
+            <dl id="metrics" class="metrics" hidden>
+              <div><dt>Letivas</dt><dd data-key="letivas"></dd></div>
+              <div><dt>Com conflito</dt><dd data-key="conflicts"></dd></div>
+              <div><dt>Sem conflito</dt><dd data-key="no_conflicts"></dd></div>
+              <div><dt>Não verificadas</dt><dd data-key="not_verified"></dd></div>
+            </dl>
+          </div>
+        </section>
+
+        <section class="panel" id="relatorios" aria-labelledby="reports-title">
+          <div class="panel-heading"><h2 id="reports-title">Relatórios</h2></div>
+          <div class="panel-content reports">
+            <p class="hint" id="reports-empty">Os arquivos ficam disponíveis ao concluir a verificação.</p>
+            <a href="/api/reports/letivas" id="letivas-report" class="report-link" hidden>Baixar irregularidades letivas</a>
+            <a href="/api/reports/detalhes" id="detalhes-report" class="report-link" hidden>Baixar detalhes da execução</a>
+          </div>
+        </section>
+
+        <details class="panel folders">
+          <summary>Pastas do projeto</summary>
+          <dl class="panel-content">
+            <dt>Solicitações</dt><dd id="input-directory">—</dd>
+            <dt>Resultados</dt><dd id="output-directory">—</dd>
+          </dl>
+        </details>
+      </aside>
+    </div>
+
+    <details class="panel log-panel" id="log-panel" hidden>
+      <summary>Registro da execução</summary>
+      <pre id="logs" tabindex="0"></pre>
+    </details>
+  </main>
+  <footer class="shell footer">PUCPR · Controle Acadêmico</footer>
+</body>
+</html>

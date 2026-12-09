@@ -47,3 +47,16 @@ def test_failed_agenda_preserves_internal_conflicts_without_confirming_absence()
     assert len(details) == 2
     assert first.result_type == second.result_type == "Evento avulso"
     assert unrelated.result_message == "Não verificado - agenda indisponível."
+
+
+def test_invalid_requests_do_not_block_unrelated_conflict_checks():
+    item = request(time(8), time(9))
+    unknown = request(time(8), time(9))
+    unknown.matricula = None
+    unknown.issues.append("Matrícula ausente")
+    other_day = request(time(9), time(8))
+    other_day.activity_date = date(2026, 10, 29)
+    other_day.issues.append("Horário inválido")
+    check_conflicts([item, unknown, other_day], [], Coverage(True, date(2026, 10, 1), date(2026, 10, 31)))
+    assert item.result_message == "Sem conflito."
+    assert unknown.result_message == "Não verificado - Matrícula ausente."

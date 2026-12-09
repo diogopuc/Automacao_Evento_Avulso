@@ -3,7 +3,7 @@ from __future__ import annotations
 from collections import defaultdict
 from datetime import date, datetime, time, timedelta
 
-from .models import Coverage, DwActivity, RequestRecord
+from .models import Coverage, DwActivity, RequestRecord, invalid_request_schedules
 
 MINIMUM_INTERJORNADA = timedelta(hours=11)
 MAXIMUM_JORNADA = timedelta(hours=8)
@@ -65,18 +65,10 @@ def _inter_message(key: tuple[str, date], schedules: dict[tuple[str, date], list
 
 
 def check_rest_rules(records: list[RequestRecord], activities: list[DwActivity] | None, coverage: Coverage | None = None, source_failed: str | None = None) -> None:
-    if source_failed or activities is None:
-        message = "Não verificado - base da view indisponível para calcular descansos."
-        for record in records:
-            record.intrajornada_message = message
-            record.interjornada_message = message
-        return
-
     schedules_raw: dict[tuple[str, date], list[tuple[time, time]]] = defaultdict(list)
     invalid_keys: set[tuple[str, date]] = set()
-    uncertain_teachers = {record.matricula for record in records if record.issues and record.matricula}
-    unknown_teacher = any(record.issues and not record.matricula for record in records)
-    for activity in activities:
+    invalid_requests, unknown_dates = invalid_request_schedules(records)
+    for activity in activities or ():
         if not activity.matricula or not activity.activity_date:
             continue
         key = (activity.matricula, activity.activity_date)
@@ -92,20 +84,26 @@ def check_rest_rules(records: list[RequestRecord], activities: list[DwActivity] 
     for record in records:
         if record.issues:
             message = "Não verificado - " + "; ".join(record.issues) + "."
+        elif source_failed or activities is None:
+            reason = source_failed or "fonte da agenda indisponível"
+            message = f"Não verificado - {reason}."
+        else:
+            message = ""
+        if message:
             record.intrajornada_message = message
             record.interjornada_message = message
             continue
         key = (record.matricula, record.activity_date)
         adjacent_keys = {key, (record.matricula, record.activity_date - timedelta(days=1)), (record.matricula, record.activity_date + timedelta(days=1))}
-        if invalid_keys.intersection(adjacent_keys) or unknown_teacher or record.matricula in uncertain_teachers:
-            message = "Não verificado - há atividade da base com dados inválidos no período analisado."
-            record.intrajornada_message = message
-            record.interjornada_message = message
-            continue
-        if not coverage or not all(coverage.contains(day) for _, day in adjacent_keys):
-            message = "Não verificado - período necessário fora da cobertura confirmada da base."
-            record.intrajornada_message = message
-            record.interjornada_message = message
-            continue
-        record.intrajornada_message = _intra_message(schedules[key])
-        record.interjornada_message = _inter_message(key, schedules)
+        record.intrajornada_message = _rest_unverified({key}, invalid_requests, unknown_dates, invalid_keys, coverage) or _intra_message(schedules[key])
+        record.interjornada_message = _rest_unverified(adjacent_keys, invalid_requests, unknown_dates, invalid_keys, coverage) or _inter_message(key, schedules)
+
+
+def _rest_unverified(days: set[tuple[str, date]], invalid_requests: set[tuple[str, date]], unknown_dates: set[str], invalid_agenda: set[tuple[str, date]], coverage: Coverage | None) -> str:
+    if days & invalid_requests or any(teacher in unknown_dates for teacher, _ in days):
+        return "Não verificado - há solicitação letiva com dados inválidos para o docente no período analisado."
+    if days & invalid_agenda:
+        return "Não verificado - há atividade da agenda com dados inválidos no período analisado."
+    if not coverage or not all(coverage.contains(day) for _, day in days):
+        return "Não verificado - período necessário fora da cobertura confirmada da base."
+    return ""

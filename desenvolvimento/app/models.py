@@ -51,6 +51,19 @@ class DwActivity:
     issues: tuple[str, ...] = ()
 
 
+def invalid_request_schedules(records: list[RequestRecord]) -> tuple[set[tuple[str, date]], set[str]]:
+    invalid_days: set[tuple[str, date]] = set()
+    unknown_dates: set[str] = set()
+    for record in records:
+        if not record.issues or not record.matricula:
+            continue
+        if record.activity_date:
+            invalid_days.add((record.matricula, record.activity_date))
+        else:
+            unknown_dates.add(record.matricula)
+    return invalid_days, unknown_dates
+
+
 @dataclass(frozen=True)
 class ConflictDetail:
     request_id: str

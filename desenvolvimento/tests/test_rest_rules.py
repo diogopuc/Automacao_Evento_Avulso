@@ -50,3 +50,14 @@ def test_invalid_request_for_same_teacher_blocks_rest_conclusion():
     invalid.issues.append("Horário inválido")
     check_rest_rules([item, invalid], [], Coverage(True, date(2026, 10, 1), date(2026, 10, 31)))
     assert item.interjornada_message.startswith("Não verificado")
+
+
+def test_unidentified_request_and_adjacent_invalid_interval_are_scoped():
+    item = record(date(2026, 10, 28), time(8), time(14))
+    unknown = RequestRecord({}, None, item.activity_date, time(9), time(10), "unknown", issues=["Matrícula ausente"])
+    adjacent = record(date(2026, 10, 29), time(10), time(9), "adjacent")
+    adjacent.issues.append("Horário inválido")
+    check_rest_rules([item, unknown, adjacent], [], Coverage(True, date(2026, 10, 1), date(2026, 10, 31)))
+    assert item.intrajornada_message.startswith("Não conforme")
+    assert "solicitação letiva" in item.interjornada_message
+    assert unknown.intrajornada_message == "Não verificado - Matrícula ausente."

@@ -4,7 +4,7 @@ from collections import defaultdict
 from datetime import date, time
 from pathlib import Path
 
-from .models import ConflictDetail, Coverage, DwActivity, RequestRecord
+from .models import ConflictDetail, Coverage, DwActivity, RequestRecord, invalid_request_schedules
 from .normalize import unique_preserve
 
 
@@ -20,15 +20,9 @@ def check_conflicts(records: list[RequestRecord], activities: list[DwActivity] |
     details: list[ConflictDetail] = []
     indexed: dict[tuple[str, date], list[DwActivity]] = defaultdict(list)
     requests_by_key: dict[tuple[str, date], list[RequestRecord]] = defaultdict(list)
-    uncertain_teachers: set[str] = set()
-    unknown_teacher = False
+    invalid_requests, unknown_dates = invalid_request_schedules(records)
     for request in records:
-        if request.issues:
-            if request.matricula:
-                uncertain_teachers.add(request.matricula)
-            else:
-                unknown_teacher = True
-        elif request.matricula and request.activity_date:
+        if not request.issues and request.matricula and request.activity_date:
             requests_by_key[(request.matricula, request.activity_date)].append(request)
     invalid_keys: set[tuple[str, date]] = set()
     for activity in activities or ():
@@ -47,8 +41,10 @@ def check_conflicts(records: list[RequestRecord], activities: list[DwActivity] |
         if not hits and not avulsos:
             if source_failed:
                 record.result_message = f"Não verificado - {source_failed}."
-            elif key in invalid_keys or unknown_teacher or record.matricula in uncertain_teachers:
-                record.result_message = "Não verificado - existem dados inválidos que podem afetar a comparação."
+            elif key in invalid_requests or record.matricula in unknown_dates:
+                record.result_message = "Não verificado - há solicitação letiva com dados inválidos para o docente na comparação."
+            elif key in invalid_keys:
+                record.result_message = "Não verificado - há atividade da agenda com dados inválidos no dia analisado."
             elif internal_only:
                 record.result_message = "Sem conflito - entre as solicitações letivas analisadas."
             elif activities is None:

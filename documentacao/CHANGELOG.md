@@ -6,6 +6,13 @@ Este arquivo concentra as alterações funcionais do projeto. O lançamento da i
 - incremente o terceiro número para correções e ajustes sem mudança de escopo;
 - registre a versão mais recente no topo, com uma frase clara sobre o impacto da alteração.
 
+## v2.4.2 - 2026-12-09
+
+### Corrigido
+
+- Solicitações sem matrícula ficam como **Não verificado** na própria linha. Outros dados inválidos afetam somente o docente identificado e o período relacionado.
+- A intrajornada considera o dia da atividade. A interjornada considera também os dias vizinhos. As mensagens distinguem problemas nas solicitações de problemas na agenda.
+
 ## v2.4.1 - 2026-12-09
 
 ### Removido

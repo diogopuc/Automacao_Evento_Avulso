@@ -129,8 +129,9 @@ def test_web_runs_a_workbook_check_and_serves_both_reports(tmp_path, monkeypatch
             workbook.active.append(["123", date(2026, 12, 9), clock_time(11), clock_time(12)])
             workbook.save(source / "solicitacoes.xlsx")
             workbook.close()
-            state = run_and_wait({"source": "letivas", "profile": "teste"})
+            state = run_and_wait(options)
             assert state["summary"]["conflicts"] == 2
+            assert state["summary"]["conflict_occurrences"] == 4
             assert state["summary"]["no_conflicts"] == 31
             assert state["summary"]["not_verified"] == 0
             workbook = load_workbook(io.BytesIO(request("/api/reports/letivas")))
@@ -138,7 +139,9 @@ def test_web_runs_a_workbook_check_and_serves_both_reports(tmp_path, monkeypatch
             result_column = columns.index("Resultado da verificação")
             assert "solicitacoes.xlsx" in rows[0][result_column]
             assert "linha 33" in rows[0][result_column]
-            assert rows[-1][result_column].startswith("Sem conflito - entre as solicitações")
+            assert "Conflito com atividade do Agenda" in rows[0][result_column]
+            assert "Conflito com outra solicitação avulsa" in rows[0][result_column]
+            assert rows[-1][result_column] == "Sem conflito."
             workbook.close()
         finally:
             server.shutdown()

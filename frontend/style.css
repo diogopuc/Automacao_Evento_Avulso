@@ -76,7 +76,6 @@ fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
 legend { padding: 0; margin-bottom: .45rem; }
 legend, .field label { font-size: .95rem; font-weight: 650; }
 .choices, .dates { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; }
-.choices { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .choice { display: flex; align-items: flex-start; gap: .65rem; padding: .75rem .8rem; border: 1px solid var(--input-line); border-radius: .5rem; cursor: pointer; }
 .choice:has(input:checked) { border-color: var(--brand); background: #fbf4f7; }
 .choice input { accent-color: var(--brand); margin: .28rem 0 0; }

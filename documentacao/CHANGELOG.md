@@ -6,6 +6,12 @@ Este arquivo concentra as alterações funcionais do projeto. O lançamento da i
 - incremente o terceiro número para correções e ajustes sem mudança de escopo;
 - registre a versão mais recente no topo, com uma frase clara sobre o impacto da alteração.
 
+## v2.4.3 - 2026-12-09
+
+### Alterado
+
+- A interface web apresenta uma única execução da verificação. A aba **Letivas** reúne os conflitos entre solicitações e os conflitos com a agenda docente, seja a fonte Excel ou SQL Server.
+
 ## v2.4.2 - 2026-12-09
 
 ### Corrigido

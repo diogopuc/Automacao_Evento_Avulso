@@ -42,7 +42,7 @@ A aba **Letivas** traz o resultado por registro: `Conflito`, `Sem conflito` ou `
 
 A aba **Rastreabilidade** relaciona o identificador de cada registro ao arquivo, à aba e à linha de origem. Solicitações avulsas sobrepostas também são apontadas como conflitos.
 
-Na interface web, selecione **Somente letivas** para comparar apenas as solicitações entre si. A comparação usa a matrícula do docente, a data e a sobreposição dos horários, incluindo linhas da mesma planilha e de arquivos diferentes. Horários que apenas se encostam ficam fora da regra de conflito. Nesse modo, intrajornada e interjornada ficam como `Não verificado`, pois dependem da agenda completa. Para execução por linha de comando, use `--fonte letivas`.
+Na interface web, escolha **Excel** ou **SQL Server** como fonte da agenda. Cada execução compara as letivas entre si e com a agenda docente. A coluna **Resultado da verificação** da aba **Letivas** reúne as ocorrências de ambas as origens, inclusive quando uma solicitação apresenta os dois tipos de conflito. A comparação usa matrícula, data e sobreposição de horários, incluindo linhas da mesma planilha e de arquivos diferentes. Horários consecutivos ficam fora da regra de conflito.
 
 ## Agenda via SQL Server
 

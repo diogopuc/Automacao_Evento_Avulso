@@ -6,6 +6,12 @@ Este arquivo concentra as alterações funcionais do projeto. O lançamento da i
 - incremente o terceiro número para correções e ajustes sem mudança de escopo;
 - registre a versão mais recente no topo, com uma frase clara sobre o impacto da alteração.
 
+## v2.5.4 - 2026-12-09
+
+### Alterado
+
+- O teste de conexão e as verificações reaproveitam a conexão Microsoft Entra enquanto ela estiver ativa para a mesma conta, servidor e banco.
+
 ## v2.5.3 - 2026-12-09
 
 ### Corrigido

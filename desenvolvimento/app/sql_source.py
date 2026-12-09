@@ -3,10 +3,11 @@ from __future__ import annotations
 import os
 import re
 from collections import defaultdict
-from contextlib import closing, contextmanager
+from contextlib import ExitStack, closing, contextmanager
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
 from pathlib import Path
+from threading import Lock
 from typing import Callable
 
 from .config import application_root
@@ -218,6 +219,45 @@ def _validate_source(cursor, view: AgendaView | AgendaQuery) -> None:
         raise SqlSourceError(f"A coluna de data de {view.qualified} deve ser do tipo date ou datetime no SQL Server.")
 
 
+class InteractiveSqlSession:
+    """Keep one authorized connection for the local web server."""
+
+    def __init__(self):
+        self._lock = Lock()
+        self._stack = ExitStack()
+        self._connection = None
+        self._key = None
+
+    def _disconnect(self) -> None:
+        self._connection = None
+        self._key = None
+        self._stack.close()
+
+    def close(self) -> None:
+        with self._lock:
+            self._disconnect()
+
+    @contextmanager
+    def connection(self, settings: dict):
+        key = (settings.get("server"), settings.get("database"), validate_sql_email(settings.get("email")))
+        with self._lock:
+            if self._connection is not None and self._key != key:
+                self._disconnect()
+            if self._connection is not None:
+                import pyodbc
+
+                try:
+                    with closing(self._connection.cursor()) as cursor:
+                        cursor.execute("SELECT 1")
+                        cursor.fetchone()
+                except pyodbc.Error:
+                    self._disconnect()
+            if self._connection is None:
+                self._connection = self._stack.enter_context(_connect(settings))
+                self._key = key
+            yield self._connection
+
+
 def _sql_time(value: object) -> time | None:
     if isinstance(value, str):
         try:
@@ -270,7 +310,9 @@ def _read_period(cursor, view: AgendaView | AgendaQuery, start_day: date, end_ex
 
 def inspect_sql_sources(settings: dict) -> list[str]:
     views = _sources(settings)
-    with _connect(settings) as connection, closing(connection.cursor()) as cursor:
+    session = settings.get("_interactive_session")
+    connect = session.connection if session else _connect
+    with connect(settings) as connection, closing(connection.cursor()) as cursor:
         for view in views:
             try:
                 _validate_source(cursor, view)
@@ -317,7 +359,9 @@ def load_sql_activities(
     activities: dict[DwActivity, None] = {}
     processed = 0
     token.raise_if_cancelled()
-    with _connect(settings) as connection, closing(connection.cursor()) as cursor:
+    session = settings.get("_interactive_session")
+    connect = session.connection if session else _connect
+    with connect(settings) as connection, closing(connection.cursor()) as cursor:
         for view in views:
             token.raise_if_cancelled()
             try:

@@ -51,6 +51,33 @@ def test_entra_connection_uses_email_and_interactive_login(monkeypatch):
     assert connect.call_args.kwargs["timeout"] == 120
 
 
+def test_web_sql_session_reuses_connection_and_reconnects_after_disconnect(monkeypatch):
+    import pyodbc
+
+    connections = [Mock(), Mock(), Mock()]
+    connect = Mock(side_effect=connections)
+    monkeypatch.setattr(pyodbc, "drivers", lambda: [sql_source.DRIVER])
+    monkeypatch.setattr(pyodbc, "connect", connect)
+    session = sql_source.InteractiveSqlSession()
+    config = {"server": "servidor", "database": "base", "authentication": "entra", "email": "docente@example.org"}
+    try:
+        with session.connection(config) as initial:
+            assert initial is connections[0]
+        with session.connection(config) as reused:
+            assert reused is initial
+        connect.assert_called_once()
+        initial.cursor.return_value.execute.side_effect = pyodbc.Error("08S01", "conexão encerrada")
+        with session.connection(config) as reopened:
+            assert reopened is connections[1]
+        initial.close.assert_called_once()
+        with session.connection({**config, "email": "outra@example.org"}) as different:
+            assert different is connections[2]
+        reopened.close.assert_called_once()
+    finally:
+        session.close()
+    connections[2].close.assert_called_once()
+
+
 class FakeCursor:
     def __init__(self, fail_view=False):
         self.fail_view = fail_view

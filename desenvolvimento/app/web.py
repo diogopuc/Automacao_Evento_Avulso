@@ -26,7 +26,7 @@ from .models import CancelledError, CancellationToken, Coverage, Profile
 from .normalize import parse_date
 from .orchestrator import Processor
 from .reader import preview_mapping
-from .sql_source import inspect_sql_sources, validate_sql_email
+from .sql_source import InteractiveSqlSession, inspect_sql_sources, validate_sql_email
 
 ROOT = application_root()
 FRONTEND = ROOT / "frontend"
@@ -101,7 +101,7 @@ def select_excel_path(options: dict) -> str | None:
         EXCEL_DIALOG.release()
 
 
-def validate_source(options: dict) -> str:
+def validate_source(options: dict, session: InteractiveSqlSession) -> str:
     if options.get("source") == "excel":
         try:
             _, total = inspect_dw_export(excel_base(options))
@@ -109,17 +109,17 @@ def validate_source(options: dict) -> str:
             raise ValueError("A base selecionada não é uma planilha Excel válida.") from None
         return f"Base Excel validada. Linhas informadas: {total}." if total else "Colunas da base Excel validadas."
     if options.get("source") == "sql":
-        sources = inspect_sql_sources(interactive_sql_settings(load_config(), options))
+        sources = inspect_sql_sources(interactive_sql_settings(load_config(), options, session))
         return "Consultas validadas: " + ", ".join(sources)
     raise ValueError("Selecione a fonte da agenda.")
 
 
-def interactive_sql_settings(config: dict, options: dict) -> dict:
+def interactive_sql_settings(config: dict, options: dict, session: InteractiveSqlSession) -> dict:
     email = validate_sql_email(options.get("sqlEmail"))
     settings = config.get("sql_server", {})
     if not isinstance(settings, dict):
         raise ValueError("Confira a seção sql_server em config/config.json.")
-    return {**settings, "authentication": "entra", "email": email}
+    return {**settings, "authentication": "entra", "email": email, "_interactive_session": session}
 
 
 def selected_profile(config: dict, options: dict) -> Profile:
@@ -146,7 +146,8 @@ def inspect_requests(options: dict) -> dict:
 
 
 class Execution:
-    def __init__(self) -> None:
+    def __init__(self, sql_session: InteractiveSqlSession) -> None:
+        self.sql_session = sql_session
         self.lock = threading.Lock()
         self.token = CancellationToken()
         self.logs: deque[str] = deque(maxlen=70)
@@ -165,7 +166,7 @@ class Execution:
             raise ValueError("Selecione o modo de verificação.")
         base, coverage = None, None
         if source == "sql":
-            config = {**config, "sql_server": interactive_sql_settings(config, options)}
+            config = {**config, "sql_server": interactive_sql_settings(config, options, self.sql_session)}
         if source == "excel":
             base = excel_base(options)
             raw_start, raw_end = options.get("start"), options.get("end")
@@ -225,8 +226,13 @@ class Execution:
 
 class WebServer(ThreadingHTTPServer):
     def __init__(self, port: int):
-        self.execution = Execution()
+        self.sql_session = InteractiveSqlSession()
+        self.execution = Execution(self.sql_session)
         super().__init__(("127.0.0.1", port), Handler)
+
+    def server_close(self) -> None:
+        super().server_close()
+        self.sql_session.close()
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -321,7 +327,7 @@ class Handler(BaseHTTPRequestHandler):
             elif self.path == "/api/cancel":
                 self.server.execution.cancel()
             elif self.path == "/api/validate-source":
-                self._json({"message": validate_source(options)})
+                self._json({"message": validate_source(options, self.server.sql_session)})
                 return
             elif self.path == "/api/preview":
                 self._json(inspect_requests(options))

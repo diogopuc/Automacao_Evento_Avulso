@@ -2,8 +2,8 @@
   "input_directory": "C:\\Users\\diogo.jooliveira\\Grupo Marista\\Diretório Controle Acadêmico - Documentos\\10_Analistas\\10.10_Diogo\\17 - Evento Avulso Automação",
   "output_directory": "C:\\Users\\diogo.jooliveira\\Grupo Marista\\Diretório Controle Acadêmico - Documentos\\10_Analistas\\10.10_Diogo\\17 - Evento Avulso Automação\\resultados",
   "sql_server": {
-    "server": "",
-    "database": "",
+    "server": "sqldb-coe-pucpr.database.windows.net",
+    "database": "sqldb-coe-pucpr-dw",
     "authentication": "windows",
     "query_file": "dados/consultas_agenda.sql"
   },

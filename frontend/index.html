@@ -134,66 +134,8 @@
     <section class="page" data-page="/relatorios" aria-labelledby="reports-heading" hidden>
       <div class="intro">
         <h1 id="reports-heading" tabindex="-1">Relatórios</h1>
-        <p>Resultados da última verificação salva, incluindo conflitos e validações de jornada.</p>
+        <p>Baixe os arquivos Excel da última verificação salva.</p>
       </div>
-      <section class="panel" aria-labelledby="report-preview-heading">
-        <div class="panel-heading"><h2 id="report-preview-heading">Solicitações letivas</h2></div>
-        <p id="report-message" class="panel-content hint" role="status">Carregando relatório…</p>
-        <div id="report-view" hidden>
-          <form id="report-filters" class="report-filters" aria-label="Filtros do relatório">
-            <div class="report-filter-fields">
-            <div class="field">
-              <label for="filter-campus">Campus</label>
-              <select id="filter-campus"><option value="">Todos</option></select>
-            </div>
-            <div class="field">
-              <label for="filter-docente">Docente</label>
-              <input id="filter-docente" type="search" placeholder="Nome do docente">
-            </div>
-            <div class="field">
-              <label for="filter-atividade">Atividade / Disciplina</label>
-              <input id="filter-atividade" type="search" placeholder="Buscar atividade ou disciplina">
-            </div>
-            <div class="field">
-              <label for="filter-solicitante">Solicitante</label>
-              <input id="filter-solicitante" type="search" placeholder="Nome ou e-mail">
-            </div>
-          </div>
-          <div class="report-filter-tools">
-            <button type="button" id="toggle-report-validation" aria-expanded="false" aria-controls="report-validation-filters">Filtros de validação<span class="filter-indicator" id="validation-filter-count" hidden></span></button>
-            <button type="reset" id="clear-report-filters" hidden>Limpar filtros</button>
-          </div>
-          <div class="report-validation-filters" id="report-validation-filters" hidden>
-            <div class="field">
-              <label for="filter-resultado">Resultado da verificação</label>
-              <select id="filter-resultado">
-                <option value="">Todos</option><option>Conflito</option><option>Sem conflito</option><option>Não verificado</option>
-              </select>
-            </div>
-            <div class="field">
-              <label for="filter-intrajornada">Validação intrajornada</label>
-              <select id="filter-intrajornada">
-                <option value="">Todas</option><option>Conforme</option><option>Não conforme</option><option>Não verificado</option>
-              </select>
-            </div>
-            <div class="field">
-              <label for="filter-interjornada">Validação interjornada</label>
-              <select id="filter-interjornada">
-                <option value="">Todas</option><option>Conforme</option><option>Não conforme</option><option>Não verificado</option>
-              </select>
-            </div>
-          </div>
-          </form>
-          <p id="report-no-matches" class="panel-content hint" hidden>Nenhuma solicitação encontrada com os filtros selecionados.</p>
-          <div class="table-wrap report-viewport" id="report-preview" role="region" tabindex="0" aria-label="Tabela de solicitações letivas" aria-describedby="report-count">
-            <table class="report-table preview-table">
-              <thead id="preview-head"></thead>
-              <tbody id="preview-body"></tbody>
-            </table>
-          </div>
-          <p class="panel-content report-count" id="report-count" role="status"></p>
-        </div>
-      </section>
     <section class="panel" aria-labelledby="reports-title">
       <div class="panel-heading"><h2 id="reports-title">Arquivos para download</h2></div>
       <div class="table-wrap">

@@ -10,7 +10,6 @@ import webbrowser
 from collections import deque
 from contextlib import suppress
 from dataclasses import asdict
-from datetime import date, datetime, time, timedelta
 from http import HTTPStatus
 from http.client import HTTPConnection, HTTPException
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -18,8 +17,6 @@ from pathlib import Path
 from urllib.parse import urlsplit
 from zipfile import BadZipFile
 from uuid import uuid4
-
-from openpyxl import load_workbook
 
 from .config import application_root, load_config, profiles, source_folders
 from .discovery import discover_excel_files, validate_input_directory
@@ -60,31 +57,6 @@ def project_folders(config: dict) -> dict[str, Path]:
     inputs, output = directories(config)
     return {"input": inputs, "data": ROOT / "dados", "output": output,
             "versions": output / "versionamento", "logs": output / "logs"}
-
-
-def report_cell(value):
-    if isinstance(value, datetime):
-        return value.strftime("%d/%m/%Y %H:%M")
-    if isinstance(value, date):
-        return value.strftime("%d/%m/%Y")
-    if isinstance(value, time):
-        return value.strftime("%H:%M")
-    return str(value) if isinstance(value, timedelta) else value
-
-
-def read_letivas_report(path: Path) -> dict:
-    with path.open("rb") as file:
-        workbook = load_workbook(file, read_only=True, data_only=True)
-        try:
-            if "Letivas" not in workbook.sheetnames:
-                raise ValueError("A aba Letivas não está disponível no relatório.")
-            sheet = workbook["Letivas"]
-            records = sheet.iter_rows(values_only=True)
-            columns = next(records, ())
-            rows = [[report_cell(value) for value in row] for row in records]
-            return {"columns": columns, "rows": rows, "total": len(rows)}
-        finally:
-            workbook.close()
 
 
 def excel_base(options: dict) -> Path:
@@ -304,14 +276,6 @@ class Handler(BaseHTTPRequestHandler):
                     "excelPath": str(ROOT / "dados" / "base_dw.xlsx"),
                     "reports": {key: (output_dir / filename).is_file() for key, filename in REPORTS.items()},
                 })
-            elif path == "/api/reports/letivas/preview":
-                _, output_dir = directories(load_config())
-                with self.server.execution.lock:
-                    if self.server.execution.state["status"] in ("running", "cancelling"):
-                        self._json({"error": "Aguarde o término da execução."}, HTTPStatus.CONFLICT)
-                        return
-                    preview = read_letivas_report(output_dir / REPORTS["letivas"])
-                self._json(preview)
             elif report in REPORTS:
                 filename = REPORTS[report]
                 _, output_dir = directories(load_config())
@@ -328,7 +292,7 @@ class Handler(BaseHTTPRequestHandler):
                 self._json({"error": "Página não encontrada."}, HTTPStatus.NOT_FOUND)
         except FileNotFoundError:
             self._json({"error": "Arquivo ainda indisponível."}, HTTPStatus.NOT_FOUND)
-        except (OSError, ValueError, BadZipFile) as exc:
+        except (OSError, ValueError) as exc:
             if not isinstance(exc, (BrokenPipeError, ConnectionResetError)):
                 self._json({"error": str(exc)}, HTTPStatus.INTERNAL_SERVER_ERROR)
 

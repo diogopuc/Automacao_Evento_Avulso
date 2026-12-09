@@ -6,7 +6,10 @@ import time
 from datetime import date, time as clock_time
 from types import SimpleNamespace
 from unittest.mock import Mock
+from urllib.error import HTTPError
 from urllib.request import Request, urlopen
+
+import pytest
 
 from openpyxl import Workbook, load_workbook
 
@@ -105,13 +108,17 @@ def test_web_runs_a_workbook_check_and_serves_both_reports(tmp_path, monkeypatch
             assert state["summary"]["conflicts"] == 1
             workbook = load_workbook(io.BytesIO(request("/api/reports/letivas")))
             assert workbook.sheetnames == ["Letivas"]
+            columns, *rows = workbook["Letivas"].values
+            assert len(rows) == 31
+            assert rows[-1][columns.index("Matrícula")] == "229"
+            result_column = columns.index("Resultado da verificação")
+            assert rows[0][result_column].startswith("Conflito")
             workbook.close()
-            report = json.loads(request("/api/reports/letivas/preview"))
-            assert report["total"] == len(report["rows"]) == 31
-            assert report["rows"][-1][report["columns"].index("Matrícula")] == "229"
-            result_column = report["columns"].index("Resultado da verificação")
-            assert report["rows"][0][result_column].startswith("Conflito")
             assert b'data-page="/relatorios"' in request("/relatorios")
+            with pytest.raises(HTTPError) as removed_preview:
+                request("/api/reports/letivas/preview")
+            assert removed_preview.value.code == 404
+            removed_preview.value.close()
             assert json.loads(request("/api/config"))["folders"]["output"]["exists"]
             workbook = load_workbook(io.BytesIO(request("/api/reports/detalhes")))
             assert "Detalhamento de conflitos" in workbook.sheetnames
@@ -126,11 +133,13 @@ def test_web_runs_a_workbook_check_and_serves_both_reports(tmp_path, monkeypatch
             assert state["summary"]["conflicts"] == 2
             assert state["summary"]["no_conflicts"] == 31
             assert state["summary"]["not_verified"] == 0
-            report = json.loads(request("/api/reports/letivas/preview"))
-            result_column = report["columns"].index("Resultado da verificação")
-            assert "solicitacoes.xlsx" in report["rows"][0][result_column]
-            assert "linha 33" in report["rows"][0][result_column]
-            assert report["rows"][-1][result_column].startswith("Sem conflito - entre as solicitações")
+            workbook = load_workbook(io.BytesIO(request("/api/reports/letivas")))
+            columns, *rows = workbook["Letivas"].values
+            result_column = columns.index("Resultado da verificação")
+            assert "solicitacoes.xlsx" in rows[0][result_column]
+            assert "linha 33" in rows[0][result_column]
+            assert rows[-1][result_column].startswith("Sem conflito - entre as solicitações")
+            workbook.close()
         finally:
             server.shutdown()
             thread.join()

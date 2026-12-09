@@ -8,7 +8,7 @@ Consulte [CHANGELOG.md](CHANGELOG.md) para o histórico de versões e [PADRAO_VI
 
 ### Interface web local
 
-No menu lateral, use **Verificação** para configurar e iniciar o processamento, **Acompanhamento** para consultar o progresso e os logs, **Relatórios** para ler a aba `Letivas` ou baixar as planilhas, e **Pastas do projeto** para consultar e abrir os diretórios da automação.
+No menu lateral, use **Verificação** para configurar e iniciar o processamento, **Acompanhamento** para consultar o progresso e os logs, **Relatórios** para baixar as planilhas da última execução salva e **Pastas do projeto** para consultar e abrir os diretórios da automação.
 
 Com Python 3.11+ e as dependências de `desenvolvimento/requirements.txt` instaladas, abra `iniciar_web.cmd` na raiz. O navegador abre em `http://127.0.0.1:8080`. Mantenha o terminal aberto durante o uso. Para trocar a porta, execute `.\iniciar_web.cmd --port 8090`. As portas 3000 e 3001 são reservadas para outros projetos.
 

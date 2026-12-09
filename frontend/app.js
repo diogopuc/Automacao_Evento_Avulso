@@ -18,8 +18,6 @@ let busy = false;
 let ignorePoll = 0;
 let disconnected = false;
 let pagePath;
-let reportRevision = 0;
-let reportStatus;
 
 function setMenu(open) {
   navigation.hidden = !open;
@@ -41,7 +39,6 @@ function navigate(path, focus = false) {
     heading.focus({ preventScroll: true });
     window.scrollTo(0, 0);
   }
-  if (pagePath === '/relatorios' && ready) loadReport();
   if (pagePath === '/pastas' && ready) loadFolders();
 }
 
@@ -110,136 +107,6 @@ function updateReports() {
   for (const key of reportKeys) $(`${key}-row`).hidden = busy || !available[key];
   $('reports-empty').hidden = !busy && reportKeys.some((key) => available[key]);
   $('reports-empty').cells[0].textContent = busy ? 'Os arquivos ficam disponíveis ao concluir a verificação.' : 'Nenhum relatório disponível nesta pasta.';
-}
-
-const filterFields = [
-  ['filter-campus', ['Campus'], 'exact'],
-  ['filter-docente', ['Docente', 'Nome do docente', 'Professor'], 'text'],
-  ['filter-atividade', ['Atividade / Disciplina', 'Disciplina / Atividade', 'Atividade', 'Disciplina'], 'text'],
-  ['filter-solicitante', ['Solicitante', 'Nome do solicitante', 'E-mail do solicitante'], 'text'],
-  ['filter-resultado', ['Resultado da verificação'], 'status'],
-  ['filter-intrajornada', ['Validação intrajornada'], 'status'],
-  ['filter-interjornada', ['Validação interjornada'], 'status'],
-];
-const reportFilters = $('report-filters');
-const reportViewport = $('report-preview');
-const validationToggle = $('toggle-report-validation');
-const validationFilters = $('report-validation-filters');
-let filterColumns = [];
-let reportRows = [];
-
-function normalizeFilter(value) {
-  return String(value ?? '').normalize('NFD').replace(/\p{Diacritic}/gu, '').toLocaleLowerCase('pt-BR').trim();
-}
-
-function applyReportFilters() {
-  const active = filterColumns.flatMap(({ control, index, mode }) => {
-    const value = normalizeFilter(control.value);
-    return index >= 0 && value ? [{ index, mode, value }] : [];
-  });
-  let visible = 0;
-  for (const { row, values } of reportRows) {
-    row.hidden = !active.every(({ index, mode, value }) => {
-      const cell = values[index];
-      if (mode === 'exact') return cell === value;
-      if (mode === 'status') return cell === value || cell.startsWith(`${value} `) || cell.startsWith(`${value}:`);
-      return cell.includes(value);
-    });
-    if (!row.hidden) visible += 1;
-  }
-  $('report-no-matches').hidden = visible > 0;
-  const validationCount = active.filter(({ mode }) => mode === 'status').length;
-  $('validation-filter-count').textContent = validationCount;
-  $('validation-filter-count').hidden = validationCount === 0;
-  validationToggle.setAttribute('aria-label', validationCount ? `Filtros de validação (${validationCount} ativos)` : 'Filtros de validação');
-  $('clear-report-filters').hidden = active.length === 0;
-  reportViewport.hidden = visible === 0;
-  reportViewport.scrollTop = 0;
-  $('report-count').textContent = active.length
-    ? `${visible.toLocaleString('pt-BR')} de ${reportRows.length.toLocaleString('pt-BR')} solicitações`
-    : reportRows.length === 1 ? '1 solicitação' : `${reportRows.length.toLocaleString('pt-BR')} solicitações`;
-}
-
-validationToggle.addEventListener('click', () => {
-  validationFilters.hidden = !validationFilters.hidden;
-  validationToggle.setAttribute('aria-expanded', String(!validationFilters.hidden));
-});
-reportFilters.addEventListener('input', applyReportFilters);
-reportFilters.addEventListener('submit', (event) => event.preventDefault());
-reportFilters.addEventListener('reset', () => requestAnimationFrame(applyReportFilters));
-
-async function loadReport() {
-  const revision = ++reportRevision;
-  const message = $('report-message');
-  $('report-view').hidden = true;
-  message.hidden = false;
-  if (busy || !available.letivas) {
-    message.textContent = busy ? 'Aguarde o término da execução.' : 'Execute uma verificação para gerar o relatório.';
-    return;
-  }
-  message.textContent = 'Carregando relatório…';
-  try {
-    const report = await request('/api/reports/letivas/preview');
-    if (revision !== reportRevision) return;
-    if (!report.total) {
-      message.textContent = 'O relatório não contém solicitações letivas.';
-      return;
-    }
-    const headers = report.columns.map((title) => normalizeFilter(title).replace(/\s*\/\s*/g, '/'));
-    filterColumns = filterFields.map(([id, aliases, mode]) => {
-      const index = aliases.map((alias) => headers.indexOf(normalizeFilter(alias).replace(/\s*\/\s*/g, '/')))
-        .find((position) => position >= 0) ?? -1;
-      const control = $(id);
-      control.disabled = index < 0;
-      control.title = index < 0 ? 'Coluna indisponível neste relatório' : '';
-      return { control, index, mode };
-    });
-    const campus = $('filter-campus');
-    const preferredCampus = campus.value;
-    const campusIndex = filterColumns[0].index;
-    const campuses = new Map();
-    if (campusIndex >= 0) {
-      for (const values of report.rows) {
-        const name = String(values[campusIndex] ?? '').trim();
-        if (name && !campuses.has(normalizeFilter(name))) campuses.set(normalizeFilter(name), name);
-      }
-    }
-    campus.replaceChildren(new Option('Todos', ''), ...[...campuses]
-      .sort(([, a], [, b]) => a.localeCompare(b, 'pt-BR'))
-      .map(([value, name]) => new Option(name, value)));
-    campus.value = campuses.has(preferredCampus) ? preferredCampus : '';
-    const resultIndices = new Set(filterColumns.filter(({ mode }) => mode === 'status').map(({ index }) => index));
-    const heading = document.createElement('tr');
-    for (const title of report.columns) {
-      const cell = document.createElement('th');
-      cell.scope = 'col';
-      cell.textContent = title;
-      heading.append(cell);
-    }
-    const rows = document.createDocumentFragment();
-    reportRows = [];
-    for (const values of report.rows) {
-      const row = document.createElement('tr');
-      values.forEach((value, index) => {
-        const cell = row.insertCell();
-        cell.textContent = value ?? '';
-        if (resultIndices.has(index)) {
-          cell.classList.add('result-cell');
-          if (/^(Conflito|Não conforme)/.test(String(value))) cell.classList.add('result-conflict');
-        }
-      });
-      reportRows.push({ row, values: values.map(normalizeFilter) });
-      rows.append(row);
-    }
-    $('preview-head').replaceChildren(heading);
-    $('preview-body').replaceChildren(rows);
-    $('report-view').hidden = false;
-    reportViewport.scrollTo(0, 0);
-    applyReportFilters();
-    message.hidden = true;
-  } catch (error) {
-    if (revision === reportRevision) message.textContent = error.message;
-  }
 }
 
 const folderLabels = {
@@ -311,8 +178,6 @@ function render(state) {
   if (state.status === 'completed') available = { letivas: true, detalhes: true };
   updateReports();
   syncForm();
-  if (pagePath === '/relatorios' && reportStatus !== state.status) loadReport();
-  reportStatus = state.status;
 }
 
 async function act(path, options) {

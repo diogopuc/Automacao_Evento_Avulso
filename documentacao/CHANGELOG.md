@@ -6,6 +6,12 @@ Este arquivo concentra as alterações funcionais do projeto. O lançamento da i
 - incremente o terceiro número para correções e ajustes sem mudança de escopo;
 - registre a versão mais recente no topo, com uma frase clara sobre o impacto da alteração.
 
+## v2.4.1 - 2026-12-09
+
+### Removido
+
+- A prévia e os filtros do relatório no navegador foram retirados para evitar travamentos com planilhas grandes. Os arquivos Excel continuam disponíveis para download.
+
 ## v2.4.0 - 2026-12-09
 
 ### Adicionado

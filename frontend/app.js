@@ -89,6 +89,7 @@ function syncForm() {
   const locked = !ready || busy || writing || disconnected;
   $('excel-fields').hidden = !excel;
   $('sql-hint').hidden = !sql;
+  $('sql-email').disabled = !sql || locked;
   $('source-options').disabled = locked;
   $('profile').disabled = locked;
   for (const id of ['excel-path', 'select-excel', 'start', 'end']) $(id).disabled = !excel || locked;
@@ -239,8 +240,10 @@ $('select-excel').addEventListener('click', async () => {
   $('select-excel').focus();
 });
 $('validate').addEventListener('click', () => {
-  if (!$('excel-path').reportValidity()) return;
-  inspect('/api/validate-source', ({ message }) => { $('validation-result').textContent = message; });
+  const sql = form.elements.source.value === 'sql';
+  if (!$(sql ? 'sql-email' : 'excel-path').reportValidity()) return;
+  inspect('/api/validate-source', ({ message }) => { $('validation-result').textContent = message; },
+    sql ? 'Aguardando a autenticação e a validação das consultas…' : 'Conferindo arquivos…');
 });
 $('preview').addEventListener('click', () => {
   inspect('/api/preview', ({ count, file, sheet, mapping, missing }) => {

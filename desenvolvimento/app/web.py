@@ -26,7 +26,7 @@ from .models import CancelledError, CancellationToken, Coverage, Profile
 from .normalize import parse_date
 from .orchestrator import Processor
 from .reader import preview_mapping
-from .sql_source import inspect_sql_sources
+from .sql_source import inspect_sql_sources, validate_sql_email
 
 ROOT = application_root()
 FRONTEND = ROOT / "frontend"
@@ -109,9 +109,17 @@ def validate_source(options: dict) -> str:
             raise ValueError("A base selecionada não é uma planilha Excel válida.") from None
         return f"Base Excel validada. Linhas informadas: {total}." if total else "Colunas da base Excel validadas."
     if options.get("source") == "sql":
-        sources = inspect_sql_sources(load_config().get("sql_server", {}))
+        sources = inspect_sql_sources(interactive_sql_settings(load_config(), options))
         return "Consultas validadas: " + ", ".join(sources)
     raise ValueError("Selecione a fonte da agenda.")
+
+
+def interactive_sql_settings(config: dict, options: dict) -> dict:
+    email = validate_sql_email(options.get("sqlEmail"))
+    settings = config.get("sql_server", {})
+    if not isinstance(settings, dict):
+        raise ValueError("Confira a seção sql_server em config/config.json.")
+    return {**settings, "authentication": "entra", "email": email}
 
 
 def selected_profile(config: dict, options: dict) -> Profile:
@@ -156,6 +164,8 @@ class Execution:
         if source not in ("sql", "excel", "letivas"):
             raise ValueError("Selecione o modo de verificação.")
         base, coverage = None, None
+        if source == "sql":
+            config = {**config, "sql_server": interactive_sql_settings(config, options)}
         if source == "excel":
             base = excel_base(options)
             raw_start, raw_end = options.get("start"), options.get("end")

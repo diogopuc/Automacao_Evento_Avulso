@@ -1,5 +1,6 @@
 from contextlib import contextmanager
 from datetime import date, time, timedelta
+from unittest.mock import Mock
 
 import pytest
 
@@ -27,6 +28,27 @@ def test_connection_explains_windows_authentication_rejection(monkeypatch):
     with pytest.raises(sql_source.SqlSourceError, match="não aceita autenticação integrada.*40607"):
         with sql_source._connect(config):
             pytest.fail("A conexão deveria ter sido rejeitada.")
+
+
+def test_entra_connection_uses_email_and_interactive_login(monkeypatch):
+    import pyodbc
+
+    connection = Mock()
+    connect = Mock(return_value=connection)
+    monkeypatch.setattr(pyodbc, "drivers", lambda: [sql_source.DRIVER])
+    monkeypatch.setattr(pyodbc, "connect", connect)
+    config = {"server": "servidor", "database": "base", "authentication": "entra"}
+    with pytest.raises(ValueError, match="e-mail corporativo"):
+        with sql_source._connect(config):
+            pytest.fail("A conexão exige o e-mail.")
+    connect.assert_not_called()
+    with sql_source._connect({**config, "email": " docente@example.org "}) as result:
+        assert result is connection
+    connection_string = connect.call_args.args[0]
+    assert "Authentication={ActiveDirectoryInteractive}" in connection_string
+    assert "UID={docente@example.org}" in connection_string
+    assert "PWD=" not in connection_string
+    assert connect.call_args.kwargs["timeout"] == 120
 
 
 class FakeCursor:

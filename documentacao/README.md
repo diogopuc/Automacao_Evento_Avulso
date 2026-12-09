@@ -46,6 +46,8 @@ Na interface web, escolha **Excel** ou **SQL Server** como fonte da agenda. Cada
 
 ## Agenda via SQL Server
 
+Na interface web, selecione **SQL Server**, informe o **E-mail corporativo** e clique em **Testar conexão e consultas** ou **Executar verificação**. O driver ODBC 18 usa o login interativo Microsoft Entra no Windows e pode solicitar autenticação multifator. A conta precisa ter acesso ao banco e às views. O e-mail informado no formulário é usado na operação atual.
+
 Use uma conta com acesso de leitura às views da agenda. Preencha a seção `sql_server` em `config/config.json`, mantendo as demais configurações.
 
 ```json

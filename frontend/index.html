@@ -89,7 +89,11 @@
                 <p class="hint" id="coverage-help">Informe o período completo da exportação para confirmar a ausência de conflitos.</p>
               </fieldset>
             </div>
-            <p id="sql-hint" class="source-note" hidden>O Agenda Docente é consultado para as datas das solicitações e os dias vizinhos.</p>
+            <div id="sql-hint" class="field" hidden>
+              <label for="sql-email">E-mail corporativo</label>
+              <input id="sql-email" name="sqlEmail" type="email" maxlength="254" autocomplete="username" aria-describedby="sql-login-help" required disabled>
+              <p id="sql-login-help" class="hint">Conclua a entrada na janela da Microsoft quando solicitado.</p>
+            </div>
             <p class="hint" id="validation-result" role="status" hidden></p>
             <div id="mapping" class="source-note" hidden>
               <p id="mapping-file" class="hint" role="status"></p>

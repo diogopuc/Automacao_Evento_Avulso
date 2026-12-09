@@ -153,6 +153,13 @@ def _odbc_value(value: str) -> str:
     return "{" + value.replace("}", "}}") + "}"
 
 
+def validate_sql_email(value: object) -> str:
+    email = value.strip() if isinstance(value, str) else ""
+    if len(email) > 254 or not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", email):
+        raise ValueError("Informe um e-mail corporativo válido para conectar ao SQL Server.")
+    return email
+
+
 @contextmanager
 def _connect(settings: dict):
     server, database = settings.get("server"), settings.get("database")
@@ -160,7 +167,9 @@ def _connect(settings: dict):
         raise SqlSourceError("Preencha servidor e banco em sql_server no arquivo config/config.json.")
     auth = settings.get("authentication", "windows")
     options = {"Driver": DRIVER, "Server": server, "Database": database, "Encrypt": "yes", "TrustServerCertificate": "no"}
-    if auth == "windows":
+    if auth == "entra":
+        options.update(Authentication="ActiveDirectoryInteractive", UID=validate_sql_email(settings.get("email")))
+    elif auth == "windows":
         options["Trusted_Connection"] = "yes"
     elif auth == "sql":
         user, password = os.getenv("EVENTOS_SQL_USER"), os.getenv("EVENTOS_SQL_PASSWORD")
@@ -168,7 +177,7 @@ def _connect(settings: dict):
             raise SqlSourceError("Defina EVENTOS_SQL_USER e EVENTOS_SQL_PASSWORD para usar autenticação SQL.")
         options.update(Authentication="SqlPassword", UID=user, PWD=password)
     else:
-        raise SqlSourceError("Use 'windows' ou 'sql' no campo sql_server.authentication.")
+        raise SqlSourceError("Use 'entra', 'windows' ou 'sql' no campo sql_server.authentication.")
     try:
         import pyodbc
     except ImportError:
@@ -177,7 +186,7 @@ def _connect(settings: dict):
         raise SqlSourceError(f"Instale o {DRIVER} para usar a fonte SQL Server.")
     connection_string = ";".join(f"{key}={_odbc_value(value)}" for key, value in options.items())
     try:
-        connection = pyodbc.connect(connection_string, timeout=10, autocommit=True)
+        connection = pyodbc.connect(connection_string, timeout=120 if auth == "entra" else 10, autocommit=True)
     except pyodbc.Error as exc:
         state = exc.args[0] if exc.args and isinstance(exc.args[0], str) else ""
         code = f" SQLSTATE {state}." if re.fullmatch(r"[0-9A-Z]{5}", state) else ""
@@ -187,6 +196,8 @@ def _connect(settings: dict):
                 "Use uma conta SQL autorizada e configure sql_server.authentication como 'sql'."
                 + code
             ) from None
+        if auth == "entra":
+            raise SqlSourceError("Não foi possível concluir o login Microsoft Entra. Confira se a entrada foi concluída e se a conta tem acesso ao banco." + code) from None
         raise SqlSourceError("Não foi possível conectar ao SQL Server. Confira rede, autenticação e certificado." + code) from None
     with closing(connection):
         try:

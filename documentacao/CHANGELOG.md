@@ -6,6 +6,12 @@ Este arquivo concentra as alterações funcionais do projeto. O lançamento da i
 - incremente o terceiro número para correções e ajustes sem mudança de escopo;
 - registre a versão mais recente no topo, com uma frase clara sobre o impacto da alteração.
 
+## v2.5.0 - 2026-12-09
+
+### Adicionado
+
+- Login interativo Microsoft Entra com e-mail corporativo ao testar ou executar a opção SQL Server na interface web.
+
 ## v2.4.4 - 2026-12-09
 
 ### Corrigido

@@ -8,12 +8,17 @@ from app import sql_source
 from app.models import CancellationToken
 
 
-def settings():
-    columns = {"matricula": "Matrícula", "data": "Data", "inicio": "Início", "fim": "Fim"}
-    return {"views": [
-        {"name": "Agenda", "columns": columns},
-        {"name": "Agenda complementar", "columns": columns},
-    ]}
+STATEMENT = "SELECT matricula, data, inicio, fim, tipo, descricao FROM dbo.{}"
+
+
+@pytest.fixture
+def settings(tmp_path):
+    files = []
+    for name, view in (("agenda", "Agenda"), ("agenda_complementar", "AgendaComplementar")):
+        path = tmp_path / f"{name}.sql"
+        path.write_text(f"-- consulta: {name}\n{STATEMENT.format(view)}\n", encoding="utf-8")
+        files.append(str(path))
+    return {"query_files": files}
 
 
 def test_connection_explains_windows_authentication_rejection(monkeypatch):
@@ -90,12 +95,11 @@ class FakeCursor:
         if query.startswith("SELECT OBJECT_ID"):
             return
         if query.startswith("SELECT TOP (0)"):
-            if self.fail_view and "[Agenda complementar]" in query:
+            if self.fail_view and "AgendaComplementar" in query:
                 raise RuntimeError("erro de driver")
             return
         self.queries.append((query, parameters))
-        teacher, day, _ = parameters
-        self.rows = [(teacher, day, time(8), "09:00:00", None, None)]
+        self.rows = [(teacher, day, time(8), "09:00:00", None, None) for teacher, day, _ in zip(*[iter(parameters)] * 3)]
 
     def fetchone(self):
         return (1,)
@@ -120,46 +124,82 @@ def configure_fake(monkeypatch, cursor):
     monkeypatch.setattr(sql_source, "_connect", connect)
 
 
-def test_queries_use_bound_ids_and_dates_and_combine_views(monkeypatch):
+def test_queries_use_bound_ids_and_dates_and_combine_views(monkeypatch, settings):
     cursor = FakeCursor()
     configure_fake(monkeypatch, cursor)
     day = date(2026, 12, 9)
-    result = sql_source.load_sql_activities(settings(), {("001234", day)}, CancellationToken(), lambda *_: None)
+    result = sql_source.load_sql_activities(settings, {("001234", day)}, CancellationToken(), lambda *_: None)
     assert len(result) == 1
     assert result[0].matricula == "001234"
     assert result[0].end_time == time(9)
     assert all("1234" not in query and params == ("1234", day, day + timedelta(days=1)) for query, params in cursor.queries)
-    assert all("OR [Matrícula] IS NULL" not in query for query, _ in cursor.queries)
     assert len(cursor.queries) == 2 and cursor.closed
 
 
-def test_failed_view_does_not_return_an_incomplete_agenda(monkeypatch):
+def test_distinct_periods_share_a_single_query_per_source(monkeypatch, settings):
+    cursor = FakeCursor()
+    configure_fake(monkeypatch, cursor)
+    day = date(2026, 12, 9)
+    keys = {("1", day), ("1", day + timedelta(days=5)), ("2", day + timedelta(days=9))}
+    progress = []
+    result = sql_source.load_sql_activities(settings, keys, CancellationToken(), lambda done, total: progress.append((done, total)))
+    assert len(cursor.queries) == 2
+    query, parameters = cursor.queries[0]
+    assert "INNER JOIN (VALUES (?, ?, ?), (?, ?, ?), (?, ?, ?))" in query
+    assert len(parameters) == 9
+    assert progress == [(1, 2), (2, 2)]
+    assert {(item.matricula, item.activity_date) for item in result} == keys
+
+
+def test_large_requests_are_split_within_the_parameter_limit(monkeypatch, settings):
+    monkeypatch.setattr(sql_source, "PERIODS_PER_QUERY", 2)
+    cursor = FakeCursor()
+    configure_fake(monkeypatch, cursor)
+    day = date(2026, 12, 9)
+    sql_source.load_sql_activities(settings, {(str(teacher), day) for teacher in range(5)}, CancellationToken(), lambda *_: None)
+    assert [len(parameters) for _, parameters in cursor.queries] == [6, 6, 3, 6, 6, 3]
+
+
+def test_sql_rejects_dates_outside_the_requested_periods(monkeypatch, settings):
+    class OutsideCursor(FakeCursor):
+        def execute(self, query, *parameters):
+            super().execute(query, *parameters)
+            if self.rows:
+                self.rows = [("1", date(2026, 12, 20), time(8), time(9), None, None)]
+
+    configure_fake(monkeypatch, OutsideCursor())
+    with pytest.raises(sql_source.SqlSourceError, match="data fora do período"):
+        sql_source.load_sql_activities(settings, {("1", date(2026, 12, 9))}, CancellationToken(), lambda *_: None)
+
+
+def test_failed_view_does_not_return_an_incomplete_agenda(monkeypatch, settings):
     cursor = FakeCursor(fail_view=True)
     configure_fake(monkeypatch, cursor)
-    with pytest.raises(sql_source.SqlSourceError, match="Agenda complementar"):
-        sql_source.load_sql_activities(settings(), {("001234", date(2026, 12, 9))}, CancellationToken(), lambda *_: None)
+    with pytest.raises(sql_source.SqlSourceError, match="agenda_complementar"):
+        sql_source.load_sql_activities(settings, {("001234", date(2026, 12, 9))}, CancellationToken(), lambda *_: None)
     assert cursor.closed
 
 
 def test_sql_batches_group_consecutive_dates_without_including_gaps():
     day = date(2026, 12, 9)
-    assert sql_source._agenda_batches({
+    assert sql_source._agenda_periods({
         ("1", day), ("1", day + timedelta(days=1)), ("1", day + timedelta(days=3)),
         ("2", day), ("2", day + timedelta(days=1)),
     }) == [
-        (day, day + timedelta(days=2), ["1", "2"]),
-        (day + timedelta(days=3), day + timedelta(days=4), ["1"]),
+        ("1", day, day + timedelta(days=2)),
+        ("1", day + timedelta(days=3), day + timedelta(days=4)),
+        ("2", day, day + timedelta(days=2)),
     ]
 
 
-def test_sql_timeout_reports_view_and_lot_without_driver_message(monkeypatch):
+def test_sql_timeout_reports_view_and_lot_without_driver_message(monkeypatch, settings):
     class TimeoutCursor(FakeCursor):
         def fetchmany(self, _size):
             raise RuntimeError("HYT00", "driver details")
 
     configure_fake(monkeypatch, TimeoutCursor())
-    with pytest.raises(sql_source.SqlSourceError, match="Tempo limite.*Agenda.*lote 1/2.*180 s"):
-        sql_source.load_sql_activities(settings(), {("1", date(2026, 12, 9))}, CancellationToken(), lambda *_: None)
+    with pytest.raises(sql_source.SqlSourceError, match="Tempo limite.*agenda, lote 1/2.*09/12/2026 a 09/12/2026.*180 s"):
+        sql_source.load_sql_activities(settings, {("1", date(2026, 12, 9))}, CancellationToken(), lambda *_: None)
 
 
 def test_sql_file_is_reloaded_and_its_queries_receive_agenda_filters(tmp_path, monkeypatch):
@@ -168,7 +208,7 @@ def test_sql_file_is_reloaded_and_its_queries_receive_agenda_filters(tmp_path, m
     query_file.write_text(f"-- consulta: atividades_docente\n{statement}; -- comentário final\n", encoding="utf-8-sig")
     cursor = FakeCursor()
     configure_fake(monkeypatch, cursor)
-    config = {"query_file": str(query_file)}
+    config = {"query_files": [str(query_file)]}
     assert sql_source.inspect_sql_sources(config) == ["atividades_docente"]
 
     query_file.write_text(f"-- consulta: complemento\n{statement}Complementar;\n", encoding="utf-8")
@@ -176,12 +216,12 @@ def test_sql_file_is_reloaded_and_its_queries_receive_agenda_filters(tmp_path, m
     records = sql_source.load_sql_activities(config, {("001234", day)}, CancellationToken(), lambda *_: None)
     query, parameters = cursor.queries[0]
     assert "FROM dbo.AgendaComplementar" in query
-    assert "WHERE ([chave] IN (?)" in query
+    assert "INNER JOIN (VALUES (?, ?, ?)) AS [filtro]" in query
     assert parameters == ("1234", day, day + timedelta(days=1))
     assert records[0].matricula == "001234"
 
 
-def test_sql_invalid_date_is_attributed_to_requested_teacher(monkeypatch):
+def test_sql_invalid_date_is_attributed_to_requested_teacher(monkeypatch, settings):
     class InvalidDateCursor(FakeCursor):
         def execute(self, query, *parameters):
             super().execute(query, *parameters)
@@ -190,19 +230,38 @@ def test_sql_invalid_date_is_attributed_to_requested_teacher(monkeypatch):
 
     configure_fake(monkeypatch, InvalidDateCursor())
     day = date(2026, 12, 9)
-    activities = sql_source.load_sql_activities(settings(), {("001234", day)}, CancellationToken(), lambda *_: None)
+    activities = sql_source.load_sql_activities(settings, {("001234", day)}, CancellationToken(), lambda *_: None)
     assert {item.matricula for item in activities} == {"001234"}
     assert any(item.activity_date is None and item.issues for item in activities)
 
 
-def test_sql_refuses_ambiguous_numeric_teacher_ids():
+def test_sql_refuses_ambiguous_numeric_teacher_ids(settings):
     day = date(2026, 12, 9)
     with pytest.raises(sql_source.SqlSourceError, match="zeros iniciais"):
-        sql_source.load_sql_activities(settings(), {("001234", day), ("1234", day)}, CancellationToken(), lambda *_: None)
+        sql_source.load_sql_activities(settings, {("001234", day), ("1234", day)}, CancellationToken(), lambda *_: None)
 
 
 def test_sql_file_rejects_multiple_statements_before_connecting(tmp_path):
     query_file = tmp_path / "agenda.sql"
     query_file.write_text("-- consulta: agenda\nSELECT 1; DELETE FROM dbo.Agenda;", encoding="utf-8")
     with pytest.raises(sql_source.SqlSourceError, match="um único SELECT"):
-        sql_source.inspect_sql_sources({"query_file": str(query_file)})
+        sql_source.inspect_sql_sources({"query_files": [str(query_file)]})
+
+
+@pytest.mark.parametrize("legacy", [{"query_file": "dados/agenda.sql"}, {"views": [{"name": "Agenda"}]}])
+def test_legacy_sql_settings_are_rejected_with_guidance(legacy):
+    with pytest.raises(sql_source.SqlSourceError, match="query_files"):
+        sql_source.inspect_sql_sources({"query_files": ["dados/atividade_do_docente.sql"], **legacy})
+
+
+def test_query_file_falls_back_to_the_copy_bundled_in_the_executable(tmp_path, monkeypatch):
+    bundled = tmp_path / "bundle"
+    (bundled / "dados").mkdir(parents=True)
+    (bundled / "dados" / "agenda.sql").write_text("-- consulta: embutida\nSELECT 1 AS matricula\n", encoding="utf-8")
+    monkeypatch.setattr(sql_source, "application_root", lambda: tmp_path / "exe")
+    monkeypatch.setattr(sql_source, "resource_root", lambda: bundled)
+    assert [query.name for query in sql_source._sources({"query_files": ["dados/agenda.sql"]})] == ["embutida"]
+    local = tmp_path / "exe" / "dados"
+    local.mkdir(parents=True)
+    (local / "agenda.sql").write_text("-- consulta: local\nSELECT 1 AS matricula\n", encoding="utf-8")
+    assert [query.name for query in sql_source._sources({"query_files": ["dados/agenda.sql"]})] == ["local"]

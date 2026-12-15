@@ -16,7 +16,7 @@ def _format_date(value: date) -> str:
     return value.strftime("%d/%m/%Y")
 
 
-def check_conflicts(records: list[RequestRecord], activities: list[DwActivity] | None, coverage: Coverage | None, source_failed: str | None = None, *, internal_only: bool = False) -> list[ConflictDetail]:
+def check_conflicts(records: list[RequestRecord], activities: list[DwActivity] | None, coverage: Coverage | None, source_failed: str | None = None) -> list[ConflictDetail]:
     details: list[ConflictDetail] = []
     indexed: dict[tuple[str, date], list[DwActivity]] = defaultdict(list)
     requests_by_key: dict[tuple[str, date], list[RequestRecord]] = defaultdict(list)
@@ -48,8 +48,6 @@ def check_conflicts(records: list[RequestRecord], activities: list[DwActivity] |
                 record.result_message = "Não verificado - há solicitação letiva com dados inválidos para o docente na comparação."
             elif key in invalid_keys or record.matricula in agenda_unknown_dates:
                 record.result_message = "Não verificado - há atividade da agenda com dados inválidos para o docente no período analisado."
-            elif internal_only:
-                record.result_message = "Sem conflito - entre as solicitações letivas analisadas."
             elif activities is None:
                 record.result_message = "Não verificado - fonte da agenda indisponível."
             elif not coverage or not coverage.contains(record.activity_date):

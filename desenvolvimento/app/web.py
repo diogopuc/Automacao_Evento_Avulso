@@ -18,7 +18,7 @@ from urllib.parse import urlsplit
 from zipfile import BadZipFile
 from uuid import uuid4
 
-from .config import application_root, load_config, profiles, source_folders
+from .config import application_root, load_config, profiles, resource_root, source_folders
 from .discovery import discover_excel_files, validate_input_directory
 from .dw import inspect_dw_export
 from .logging_config import configure_logging
@@ -29,7 +29,8 @@ from .reader import preview_mapping
 from .sql_source import InteractiveSqlSession, inspect_sql_sources, validate_sql_email
 
 ROOT = application_root()
-FRONTEND = ROOT / "frontend"
+RESOURCES = resource_root()
+FRONTEND = RESOURCES / "frontend"
 PAGES = {"/", "/verificacao", "/acompanhamento", "/relatorios", "/pastas"}
 REPORTS = {
     "letivas": "irregularidades_let_ev.xlsx",
@@ -39,7 +40,7 @@ STATIC = {
     "/": (FRONTEND / "index.html", "text/html; charset=utf-8"),
     "/style.css": (FRONTEND / "style.css", "text/css; charset=utf-8"),
     "/app.js": (FRONTEND / "app.js", "text/javascript; charset=utf-8"),
-    **{f"/assets/{name}": (ROOT / "assets" / name, "image/png") for name in (
+    **{f"/assets/{name}": (RESOURCES / "assets" / name, "image/png") for name in (
         "logoPUCPRBranca.png", "favicon.png",
     )},
 }
@@ -162,8 +163,8 @@ class Execution:
         input_dir, output_dir = directories(config)
         profile = selected_profile(config, options)
         source = options.get("source")
-        if source not in ("sql", "excel", "letivas"):
-            raise ValueError("Selecione o modo de verificação.")
+        if source not in ("sql", "excel"):
+            raise ValueError("Selecione a fonte da agenda.")
         base, coverage = None, None
         if source == "sql":
             config = {**config, "sql_server": interactive_sql_settings(config, options, self.sql_session)}
@@ -286,7 +287,6 @@ class Handler(BaseHTTPRequestHandler):
                 _, output_dir = directories(config)
                 self._json({
                     "profiles": [{"id": p.id, "name": p.name} for p in profiles(config)],
-                    "source": config.get("agenda_source", "excel"),
                     "folders": {key: {"path": str(folder.resolve()), "exists": folder.is_dir()}
                                 for key, folder in project_folders(config).items()},
                     "excelPath": str(ROOT / "dados" / "base_dw.xlsx"),
@@ -371,11 +371,11 @@ def open_when_ready(port: int, url: str) -> None:
         print(f"Abra este endereço no navegador: {url}", flush=True)
 
 
-def main() -> None:
+def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description="Interface web local de Eventos Avulsos")
     parser.add_argument("--port", type=int, default=8080)
     parser.add_argument("--open", action="store_true", help="Abre a página no navegador")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     if not 1 <= args.port <= 65535 or args.port in (3000, 3001):
         parser.error("Escolha uma porta entre 1 e 65535, diferente de 3000 e 3001.")
     try:

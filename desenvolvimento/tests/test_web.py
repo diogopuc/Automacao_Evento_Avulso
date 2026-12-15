@@ -146,3 +146,49 @@ def test_web_runs_a_workbook_check_and_serves_both_reports(tmp_path, monkeypatch
         finally:
             server.shutdown()
             thread.join()
+
+
+def test_web_rejects_invalid_actions_with_clear_messages(tmp_path, monkeypatch):
+    (tmp_path / "1. LETIVA").mkdir()
+    config = {
+        "input_directory": str(tmp_path), "output_directory": str(tmp_path / "resultados"),
+        "source_folders": [{"name": "1. LETIVA"}],
+        "profiles": [{"id": "teste", "name": "Teste", "sheet_names": [], "header_row": 1,
+                      "first_data_row": 2, "fields": {"matricula": {"column": "A"}, "data": {"column": "B"}}}],
+    }
+    monkeypatch.setattr(web, "load_config", lambda: config)
+    opened = Mock()
+    monkeypatch.setattr(web.os, "startfile", opened, raising=False)
+    monkeypatch.setattr(web.sys, "platform", "win32")
+    with web.WebServer(0) as server:
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+
+        def post(path, payload):
+            request = Request(f"http://127.0.0.1:{server.server_port}{path}", json.dumps(payload).encode(),
+                              {"Content-Type": "application/json"})
+            try:
+                with urlopen(request, timeout=5) as response:
+                    return response.status, json.loads(response.read())
+            except HTTPError as error:
+                with error:
+                    return error.code, json.loads(error.read())
+
+        try:
+            assert post("/api/preview", {"profile": "teste"}) == (400, {"error": "Nenhuma planilha de solicitações encontrada nas pastas de entrada."})
+            assert post("/api/preview", {"profile": "outro"})[1]["error"] == "Selecione um perfil de template válido."
+            assert post("/api/validate-source", {})[1]["error"] == "Selecione a fonte da agenda."
+            assert post("/api/validate-source", {"source": "sql", "sqlEmail": "invalido"})[1]["error"].startswith("Informe um e-mail corporativo válido")
+            assert post("/api/run", {"profile": "teste", "source": "letivas"})[1]["error"] == "Selecione a fonte da agenda."
+            assert post("/api/open-folder", {"folder": "../.."})[1]["error"] == "A pasta do projeto ainda não está disponível."
+            assert post("/api/open-folder", {"folder": "input"}) == (200, {"opened": True})
+            opened.assert_called_once_with(tmp_path)
+            assert post("/api/desconhecida", {}) == (404, {"error": "Ação não encontrada."})
+        finally:
+            server.shutdown()
+            thread.join()
+
+
+def test_static_files_are_served_from_bundled_resources():
+    for path, (file, _) in web.STATIC.items():
+        assert file.is_file(), path

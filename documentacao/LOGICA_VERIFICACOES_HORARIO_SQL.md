@@ -46,7 +46,7 @@ FROM [esquema].[NomeDaView];
 
 1. A automação lê os arquivos configurados, valida a projeção de cada consulta e exige um tipo de data compatível no driver.
 2. Para cada letiva válida, identifica a matrícula e a data da atividade. No perfil atual de novo template, a data corresponde a **Data Inicio - Realização**.
-3. Busca a agenda dessa matrícula no dia da letiva, no dia anterior e no dia seguinte. Agrupa datas consecutivas e consulta as matrículas em lotes parametrizados. O início do período é inclusivo e o fim é exclusivo.
+3. Busca a agenda dessa matrícula no dia da letiva, no dia anterior e no dia seguinte. Agrupa as datas consecutivas de cada docente em períodos, com início inclusivo e fim exclusivo. Envia até 600 períodos por comando, como uma tabela de parâmetros unida à consulta, para que cada fonte seja lida uma vez por lote. As atividades sem data dos docentes do lote também são lidas, para sinalizar a pendência.
 4. Para matrículas formadas só por dígitos, a busca SQL equipara códigos com e sem zeros à esquerda, preservando no cruzamento a matrícula da letiva. A execução sinaliza ambiguidade se as solicitações trouxerem duas matrículas distintas que diferem apenas pelos zeros iniciais. Os demais códigos mantêm o conteúdo textual.
 5. Reúne os resultados das fontes e elimina registros de agenda idênticos nos campos mapeados. A cobertura SQL é considerada confirmada após a leitura bem-sucedida de todas as fontes configuradas para os períodos solicitados. Por isso, verifique se cada view cobre o período operacional e inclua todas as atividades que ocupam a agenda.
 
@@ -71,7 +71,7 @@ Horários consecutivos, como `08:00–09:00` e `09:00–10:00`, não se sobrepõ
 ### Dados inválidos e cobertura
 
 - Uma letiva inválida recebe **Não verificado** com o motivo na própria linha. Se há matrícula identificada e data válida, um intervalo inválido restringe as conclusões para aquele docente e dia, incluindo a verificação de interjornada dos dias vizinhos. Sem data válida, a pendência afeta os períodos analisados daquele docente. Uma letiva sem matrícula fica pendente na própria linha.
-- Atividades SQL sem matrícula são excluídas da consulta. Uma atividade com matrícula identificada e data inválida restringe as conclusões daquele docente. Horários ausentes ou intervalos inválidos na agenda restringem o docente no dia correspondente.
+- Atividades sem matrícula são excluídas, tanto no SQL quanto na base Excel. Uma atividade com matrícula identificada e data inválida restringe as conclusões daquele docente, em qualquer período, e o docente é listado na aba **Pendências** do relatório técnico para correção na fonte. Horários ausentes ou intervalos inválidos na agenda restringem o docente no dia correspondente.
 - **Sem conflito** exige cobertura confirmada e dados suficientes. Sem cobertura, com falha em uma fonte ou com dados inválidos relevantes, a conclusão fica **Não verificado**. Conflitos internos já identificados continuam no relatório se uma consulta da agenda falhar.
 - A intrajornada exige cobertura do dia da letiva. A interjornada exige cobertura do dia e dos dois dias vizinhos.
 

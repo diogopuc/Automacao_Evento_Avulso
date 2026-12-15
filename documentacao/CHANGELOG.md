@@ -6,6 +6,29 @@ Este arquivo concentra as alterações funcionais do projeto. O lançamento da i
 - incremente o terceiro número para correções e ajustes sem mudança de escopo;
 - registre a versão mais recente no topo, com uma frase clara sobre o impacto da alteração.
 
+## v2.7.0 - 2026-12-15
+
+### Alterado
+
+- A consulta SQL envia os períodos de vários docentes em um único comando, unidos à fonte por uma tabela de parâmetros. Cada fonte é lida uma vez por lote de até 600 períodos, em vez de uma vez por período distinto.
+- O executável inicia a interface web e abre o navegador. A interface, os logotipos e a consulta SQL padrão ficam incluídos no executável.
+- A configuração de exemplo usa a autenticação Microsoft Entra, aceita pelo Azure SQL Database.
+- O versionamento mantém as 20 cópias mais recentes de cada relatório, valor ajustável em `versionamento_manter`.
+- Docentes com atividade sem data válida na agenda passam a constar na aba **Pendências** do relatório técnico.
+- Uma pasta de origem habilitada e sem planilhas fica registrada no log, sem marcar a execução como concluída com pendências.
+
+### Corrigido
+
+- Uma linha da base Excel sem matrícula ou com data inválida deixa de rejeitar a base inteira. A regra passa a ser a mesma da fonte SQL: sem matrícula, a linha é ignorada; com data inválida, somente o docente correspondente fica como **Não verificado**.
+- As planilhas de solicitações usam o valor calculado das fórmulas, e não o texto da fórmula, e são fechadas após a leitura.
+
+### Removido
+
+- Interface desktop em Tkinter, substituída pela interface web.
+- Modo **Somente letivas** na linha de comando e no servidor web, já ausente da interface desde a v2.4.3.
+- Configurações `sql_server.views` e `sql_server.query_file`, substituídas por `sql_server.query_files` na v2.6.0.
+- Builds e executáveis antigos, planilhas de solicitações, logs, a configuração pessoal e arquivos de outro projeto deixam de ser versionados.
+
 ## v2.6.0 - 2026-12-15
 
 ### Alterado

@@ -1,83 +1,109 @@
 # Eventos Avulsos
 
-Aplicação desktop para consolidar solicitações letivas de Eventos Avulsos e verificar conflitos e descansos com a agenda docente. A fonte da agenda pode ser uma planilha Excel local para testes ou views consultadas diretamente no SQL Server.
+Aplicação local para consolidar as solicitações letivas de Eventos Avulsos e verificar conflitos de horário e descansos com a agenda docente. A agenda pode vir de uma planilha Excel exportada, para testes, ou das consultas cadastradas no SQL Server, para operação.
 
-Consulte [CHANGELOG.md](CHANGELOG.md) para o histórico de versões e [PADRAO_VISUAL.md](PADRAO_VISUAL.md) para o padrão de interface compartilhado com os projetos da PUCPR.
+Consulte o [CHANGELOG.md](CHANGELOG.md) para o histórico de versões, a [lógica das verificações e o mapeamento de views](LOGICA_VERIFICACOES_HORARIO_SQL.md) para as regras e o [PADRAO_VISUAL.md](PADRAO_VISUAL.md) para o padrão de interface compartilhado com os projetos da PUCPR.
 
-## Instalação no Windows
+## Como iniciar
 
-### Interface web local
+A aplicação roda como um servidor local e é usada pelo navegador em `http://127.0.0.1:8080`. Mantenha a janela do terminal aberta durante o uso. Para usar outra porta, informe `--port 8090`. As portas 3000 e 3001 ficam reservadas para outros projetos.
 
-No menu lateral, use **Verificação** para configurar e iniciar o processamento, **Acompanhamento** para consultar o progresso e os logs, **Relatórios** para baixar as planilhas da última execução salva e **Pastas do projeto** para consultar e abrir os diretórios da automação.
+### Executável
 
-Com Python 3.11+ e as dependências de `desenvolvimento/requirements.txt` instaladas, abra `iniciar_web.cmd` na raiz. O navegador abre em `http://127.0.0.1:8080`. Mantenha o terminal aberto durante o uso. Para trocar a porta, execute `.\iniciar_web.cmd --port 8090`. As portas 3000 e 3001 são reservadas para outros projetos.
+Copie `EventosAvulsos.exe` para uma pasta em que seu usuário possa gravar arquivos e abra-o com dois cliques. O navegador abre automaticamente. Python, as bibliotecas, a interface e a consulta SQL padrão estão incluídos no executável.
 
-Também é possível iniciar pela pasta `desenvolvimento` com `python -m app.web --port 8080 --open`. O servidor aceita conexões do próprio computador. A página usa os diretórios cadastrados no `config/config.json` e permite escolher Excel ou SQL Server, acompanhar ou cancelar a execução e baixar os relatórios. Use **Conferir solicitações** para ver a quantidade de planilhas e a prévia do mapeamento do primeiro arquivo. No modo Excel, clique em **Selecionar arquivo** para escolher a planilha no Explorador ou cole o caminho no campo. Para SQL Server, configure o banco e as consultas como descrito abaixo.
+Coloque junto ao executável a pasta `1. LETIVA` e, se for usar, a pasta histórica configurada. Na primeira execução, a configuração padrão é usada. Para personalizar, crie `config/config.json` a partir de `config/config.example.json`. Os relatórios são gravados em `resultados`. Para usar SQL Server, instale o [Microsoft ODBC Driver 18 para SQL Server](https://learn.microsoft.com/pt-br/sql/connect/odbc/download-odbc-driver-for-sql-server).
 
-### Executável para usuários
+### Código-fonte
 
-Copie `EventosAvulsos.exe` para uma pasta em que seu usuário possa gravar arquivos e abra-o com dois cliques. Python e as bibliotecas do aplicativo estão incluídos. Para usar SQL Server, o Windows também precisa do [Microsoft ODBC Driver 18 para SQL Server](https://learn.microsoft.com/pt-br/sql/connect/odbc/download-odbc-driver-for-sql-server). Coloque a pasta `1. LETIVA` junto ao executável ou selecione o diretório na tela. Para testar com Excel, coloque a base em `dados/base_dw.xlsx` ou selecione o arquivo na tela. A configuração fica em `config/config.json` e os relatórios em `resultados`.
+1. Instale Python 3.11 ou superior e marque **Add Python to PATH**.
+2. Na pasta `desenvolvimento`, crie um ambiente virtual em `.venv` e execute `pip install -r requirements.txt`.
+3. Copie `config/config.example.json` para `config/config.json` e ajuste os campos necessários. O `config.json` é pessoal e não é versionado.
+4. Abra `iniciar_web.cmd` na raiz ou execute `python -m app.web --open` na pasta `desenvolvimento`.
 
-### Execução pelo código-fonte
+### Gerar o executável
 
-1. Instale Python 3.11+ e marque **Add Python to PATH**.
-2. No PowerShell, na pasta `desenvolvimento`, crie e ative um ambiente virtual e execute `pip install -r requirements.txt`.
-3. Ajuste `config/config.json`, se necessário, usando `config/config.example.json` como referência.
-4. Selecione uma fonte para a agenda conforme as instruções de uso.
-5. Na pasta `desenvolvimento`, execute `python main.py`.
+Na pasta `desenvolvimento`, execute:
 
-Para gerar novamente o executável em Windows, execute na pasta `desenvolvimento`: `python -m PyInstaller --noconfirm --onefile --windowed --name EventosAvulsos --add-data "../config/config.example.json;." main.py`. O arquivo será criado em `desenvolvimento/dist` e deverá ser copiado para a raiz do projeto.
+```powershell
+python -m PyInstaller --noconfirm --onefile --name EventosAvulsos `
+  --add-data "../config/config.example.json;config" `
+  --add-data "../frontend;frontend" `
+  --add-data "../assets/logoPUCPRBranca.png;assets" `
+  --add-data "../assets/favicon.png;assets" `
+  --add-data "../dados/atividade_do_docente.sql;dados" `
+  main.py
+```
+
+O arquivo é criado em `desenvolvimento/dist`. Copie-o para a raiz do projeto ou para a pasta de distribuição. As pastas `build` e `dist` não são versionadas.
 
 ## Uso
 
-1. Selecione o diretório que contém `1. LETIVA` e, se aplicável, a pasta histórica letiva configurada.
-2. Escolha o perfil e use **Prévia do mapeamento** para confirmar a aba reconhecida.
-3. Em **Fonte da agenda**, escolha **Excel (testes)** ou **SQL Server (operação)**.
-4. No modo Excel, selecione a base exportada e clique em **Validar base**. A planilha precisa ter as colunas `MATRICULA_ADP`, `DATA`, `HORARIO_INICIO HR Relogio`, `HORARIO_FIM HR Relogio`, `TIPO_ATIVIDADE` e `DISCIPLINA_ATIVIDADE_NOME`. Informe a cobertura confirmada, incluindo os dias vizinhos para interjornada. No modo SQL, configure o banco e as consultas conforme a seção abaixo e clique em **Testar conexão e consultas**.
-5. Clique em **Executar**.
+No menu lateral, use **Verificação** para configurar e iniciar o processamento, **Acompanhamento** para consultar o progresso e os logs, **Relatórios** para baixar as planilhas da última execução e **Pastas do projeto** para abrir os diretórios da automação.
 
-O relatório principal é salvo em `resultados/irregularidades_let_ev.xlsx` e contém somente a aba `Letivas`. As demais informações ficam em `resultados/detalhes_irregularidades_EV.xlsx`. Antes de cada substituição, as versões anteriores são copiadas para `resultados/versionamento`.
+1. Escolha o **Perfil de template** e use **Conferir solicitações** para ver a quantidade de planilhas e o mapeamento das colunas do primeiro arquivo.
+2. Em **Fonte da agenda docente**, escolha **Excel** ou **SQL Server**.
+3. No modo Excel, clique em **Selecionar arquivo** ou cole o caminho da base. A planilha precisa ter as colunas `MATRICULA_ADP`, `DATA`, `HORARIO_INICIO HR Relogio`, `HORARIO_FIM HR Relogio`, `TIPO_ATIVIDADE` e `DISCIPLINA_ATIVIDADE_NOME`. Informe a cobertura da exportação, incluindo os dias vizinhos usados na interjornada, e clique em **Validar base**.
+4. No modo SQL Server, informe o **E-mail corporativo** e clique em **Testar conexão e consultas**.
+5. Clique em **Executar verificação** e acompanhe a execução.
 
-A aba **Letivas** traz o resultado por registro: `Conflito`, `Sem conflito` ou `Não verificado`. Os detalhes de cada conflito ficam na aba **Detalhamento de conflitos** quando houver ocorrências.
+As pastas de entrada são definidas em `input_directory` e `source_folders` no `config/config.json`. Somente as planilhas `.xlsx` e `.xlsm` no primeiro nível de cada pasta são lidas. Uma pasta habilitada sem planilhas fica registrada no log, sem gerar pendência. Quando uma célula do template contém fórmula, é usado o valor calculado salvo pelo Excel.
 
-A aba **Rastreabilidade** relaciona o identificador de cada registro ao arquivo, à aba e à linha de origem. Solicitações avulsas sobrepostas também são apontadas como conflitos.
+## Relatórios
 
-Na interface web, escolha **Excel** ou **SQL Server** como fonte da agenda. Cada execução compara as letivas entre si e com a agenda docente. A coluna **Resultado da verificação** da aba **Letivas** reúne as ocorrências de ambas as origens, inclusive quando uma solicitação apresenta os dois tipos de conflito. A comparação usa matrícula, data e sobreposição de horários, incluindo linhas da mesma planilha e de arquivos diferentes. Horários consecutivos ficam fora da regra de conflito.
+O relatório principal é salvo em `resultados/irregularidades_let_ev.xlsx` e contém somente a aba **Letivas**. Para cada solicitação, ela traz:
+
+- **Resultado da verificação**: `Conflito`, `Sem conflito` ou `Não verificado`. Reúne os conflitos com a agenda docente e com outras solicitações, inclusive linhas da mesma planilha.
+- **Validação intrajornada** e **Validação interjornada**.
+
+O arquivo `resultados/detalhes_irregularidades_EV.xlsx` contém **Resumo**, **Pendências**, **Arquivos processados**, **Rastreabilidade** e, quando houver ocorrências, **Detalhamento de conflitos**. A aba **Pendências** também lista os docentes com atividade sem data válida na agenda, porque essas atividades impedem conclusões sobre o docente.
+
+Antes de cada substituição, as versões anteriores são copiadas para `resultados/versionamento`. São mantidas as cópias mais recentes de cada relatório, conforme `versionamento_manter` no `config.json` (padrão: 20). As mais antigas são removidas automaticamente.
 
 ## Agenda via SQL Server
 
-Consulte a [lógica de verificações de horário e o mapeamento de views](LOGICA_VERIFICACOES_HORARIO_SQL.md) para cadastrar uma nova fonte da agenda.
+Na interface web, o driver ODBC 18 usa o login interativo Microsoft Entra com o e-mail informado e pode solicitar autenticação multifator. A conta precisa ter permissão de leitura no banco e nas views. A conexão ativa é reaproveitada em testes e execuções com a mesma conta, servidor e banco.
 
-Na interface web, selecione **SQL Server**, informe o **E-mail corporativo** e clique em **Testar conexão e consultas** ou **Executar verificação**. O driver ODBC 18 usa o login interativo Microsoft Entra no Windows e pode solicitar autenticação multifator. A conta precisa ter acesso ao banco e às views. A conexão ativa é reaproveitada em testes e execuções com a mesma conta, servidor e banco. Uma nova autenticação pode ser solicitada após desconexão ou reinício.
-
-Use uma conta com acesso de leitura às views da agenda. Preencha a seção `sql_server` em `config/config.json`, mantendo as demais configurações.
+Preencha a seção `sql_server` em `config/config.json`:
 
 ```json
 {
-  "server": "servidor.exemplo",
+  "server": "servidor.database.windows.net",
   "database": "nome_do_banco",
-  "authentication": "windows",
+  "authentication": "entra",
+  "email": "",
   "query_files": ["dados/atividade_do_docente.sql"]
 }
 ```
 
-Use `windows` para autenticação integrada. Para usuário e senha do banco, use `sql` e disponibilize `EVENTOS_SQL_USER` e `EVENTOS_SQL_PASSWORD` no ambiente do processo que inicia o aplicativo. A conexão é criptografada e exige um certificado confiável no Windows. As credenciais não devem ser incluídas em `config.json`.
+A interface web sempre usa `entra` com o e-mail digitado na tela. Os campos `authentication` e `email` valem para a linha de comando:
 
-O arquivo [`dados/atividade_do_docente.sql`](../dados/atividade_do_docente.sql) usa a view `[ANALYTICS_AT].[Relatório de Atividades do Docente]`. Cada arquivo inicia a consulta com `-- consulta: nome_unico` e contém um `SELECT` com os aliases `matricula`, `data`, `inicio`, `fim`, `tipo` e `descricao`. Use `NULL AS tipo` ou `NULL AS descricao` quando necessário. A data deve ter tipo SQL `date` ou `datetime`.
+- `entra`: login Microsoft Entra com o e-mail informado em `email`.
+- `windows`: autenticação integrada do Windows. O Azure SQL Database (`*.database.windows.net`) não aceita essa opção e retorna o erro 40607.
+- `sql`: usuário e senha do banco, lidos das variáveis de ambiente `EVENTOS_SQL_USER` e `EVENTOS_SQL_PASSWORD`.
 
-Para acrescentar uma fonte complementar, salve sua consulta em outro arquivo `.sql` na pasta `dados`, dê a ela um nome único no cabeçalho e adicione o caminho à lista `sql_server.query_files`. O aplicativo relê os arquivos a cada teste ou execução, aplica automaticamente os filtros de matrícula e data e inclui os dias vizinhos. Todas as consultas cadastradas precisam funcionar para que a agenda seja considerada completa.
+A conexão é criptografada e exige um certificado confiável. Não inclua credenciais no `config.json`.
 
-Por linha de comando, use `python -m app.cli --entrada .. --saida ../resultados --fonte sql` a partir de `desenvolvimento`.
+Cada arquivo de `query_files` contém uma consulta com o cabeçalho `-- consulta: nome_unico` e um `SELECT` com os aliases `matricula`, `data`, `inicio`, `fim`, `tipo` e `descricao`. O arquivo [`dados/atividade_do_docente.sql`](../dados/atividade_do_docente.sql) usa a view `[ANALYTICS_AT].[Relatório de Atividades do Docente]`. Para acrescentar uma fonte, salve outra consulta em um arquivo `.sql` na pasta `dados` e adicione o caminho à lista. Os arquivos são relidos a cada teste ou execução. Todas as consultas precisam funcionar para que a agenda seja considerada completa.
+
+A aplicação filtra a agenda pela matrícula e pelos dias necessários, incluindo os vizinhos. Os períodos de todos os docentes são enviados em lotes de até 600 por comando, para que cada fonte seja lida uma vez por lote.
+
+## Linha de comando
+
+Na pasta `desenvolvimento`:
+
+```powershell
+python -m app.cli --entrada .. --saida ../resultados --fonte sql
+python -m app.cli --entrada .. --saida ../resultados --fonte excel --arquivo-dw ../dados/base_dw.xlsx --cobertura-inicio 01/11/2026 --cobertura-fim 30/11/2026
+```
 
 ## Descansos entre jornadas
 
-Além dos conflitos com a base, o relatório calcula duas validações para cada solicitação válida, usando os horários da base e dos Eventos Avulsos do mesmo professor:
+Além dos conflitos, o relatório calcula duas validações para cada solicitação válida, usando os horários da agenda e das solicitações do mesmo docente:
 
-- **Intrajornada:** jornada de 5h a menos de 7h requer pausa mínima de 15 minutos; jornada de 7h até 8h requer pausa mínima de 1h; jornada acima de 8h é marcada como não conforme.
+- **Intrajornada:** jornada abaixo de 5h dispensa pausa; de 5h a menos de 7h requer pausa mínima de 15 minutos; de 7h até 8h, inclusive, requer pausa mínima de 1h; acima de 8h é marcada como não conforme.
 - **Interjornada:** são exigidas 11h entre o término da última atividade de um dia e o início da primeira atividade do dia seguinte.
-
-Os resultados ficam nas colunas **Validação intrajornada** e **Validação interjornada** da aba **Letivas**.
 
 ## Demonstração e testes
 
-Execute `python exemplos/gerar_dados_ficticios.py` e escolha `exemplos/dados_ficticios` como entrada. Execute os testes com `pytest`.
+Na pasta `desenvolvimento`, execute `python exemplos/gerar_dados_ficticios.py` para criar dados em `exemplos/dados_ficticios`. Execute os testes com `python -m pytest`.

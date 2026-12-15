@@ -21,6 +21,7 @@ RESULT_TYPE = "Tipo da atividade em conflito"
 RESULT_MESSAGE = "Resultado da verificação"
 INTRAJORNADA = "Validação intrajornada"
 INTERJORNADA = "Validação interjornada"
+DEFAULT_KEEP_VERSIONS = 20
 
 
 def _write_sheet(workbook: Workbook, title: str, records: list[RequestRecord]) -> None:
@@ -104,7 +105,13 @@ def _simple_table(workbook: Workbook, title: str, headers: list[str], rows: list
         ws.column_dimensions[get_column_letter(index)].width = min(max(len(header) + 2, 16), 55)
 
 
-def export_report(output_dir: Path, summary: RunSummary, records: list[RequestRecord], details: list[ConflictDetail], file_rows: list[list[object]], issues: list[list[object]]) -> Path:
+def _prune_versions(versions: Path, stem: str, keep: int) -> None:
+    archives = sorted(versions.glob(f"{stem}_*.xlsx"), key=lambda path: path.name, reverse=True)
+    for old in archives[keep:]:
+        old.unlink(missing_ok=True)
+
+
+def export_report(output_dir: Path, summary: RunSummary, records: list[RequestRecord], details: list[ConflictDetail], file_rows: list[list[object]], issues: list[list[object]], *, keep_versions: int = DEFAULT_KEEP_VERSIONS) -> Path:
     output_dir.mkdir(parents=True, exist_ok=True)
     workbook = Workbook()
     workbook.remove(workbook.active)
@@ -132,6 +139,7 @@ def export_report(output_dir: Path, summary: RunSummary, records: list[RequestRe
                 versions.mkdir(exist_ok=True)
                 archive = versions / f"{existing.stem}_{datetime.now():%Y%m%d_%H%M%S}_{uuid4().hex[:8]}.xlsx"
                 shutil.copy2(existing, archive)
+                _prune_versions(versions, existing.stem, keep_versions)
         os.replace(technical_temporary, technical_target)
         os.replace(temporary, target)
     finally:

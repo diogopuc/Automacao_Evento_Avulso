@@ -8,7 +8,7 @@ from uuid import uuid4
 from .conflicts import check_conflicts
 from .discovery import discover_excel_files, output_is_safe, validate_input_directory
 from .dw import load_dw_export
-from .exporter import export_report
+from .exporter import DEFAULT_KEEP_VERSIONS, export_report
 from .models import CancelledError, CancellationToken, Coverage, RunSummary
 from .profiles import Profile
 from .reader import read_requests
@@ -35,14 +35,14 @@ class Processor:
         from .config import source_folders
 
         execution_id = str(uuid4())
-        if source not in ("excel", "sql", "letivas"):
-            raise ValueError("Escolha Excel, SQL Server ou Somente letivas.")
+        if source not in ("excel", "sql"):
+            raise ValueError("Escolha Excel ou SQL Server como fonte da agenda.")
         if source == "excel" and (dw_file is None or not dw_file.is_file()):
             raise ValueError("Selecione a base Excel exportada da view.")
-        internal_only = source == "letivas"
-        source_label = "Somente solicitações letivas" if internal_only else "SQL Server · Agenda Docente"
-        if source == "excel":
-            source_label = f"Arquivo exportado da view: {dw_file.name}"
+        source_label = f"Arquivo exportado da view: {dw_file.name}" if source == "excel" else "SQL Server · Agenda Docente"
+        keep_versions = self.config.get("versionamento_manter", DEFAULT_KEEP_VERSIONS)
+        if not isinstance(keep_versions, int) or isinstance(keep_versions, bool) or keep_versions < 1:
+            raise ValueError("Informe em versionamento_manter um número inteiro maior que zero.")
         summary = RunSummary(execution_id, datetime.now().isoformat(timespec="seconds"), source_label)
         folders = source_folders(self.config)
         if not output_is_safe(output_dir, input_dir, folders):
@@ -63,7 +63,7 @@ class Processor:
             for item in ignored:
                 file_rows.append([folder.name, item.name, "Ignorado", "Temporário ou formato não suportado"])
             if not eligible:
-                issues.append(["Pasta sem arquivo", folder.name, "Nenhum arquivo disponível para processamento"])
+                self.logger.info("Pasta %s sem planilhas para processar.", folder.name)
             work.extend((folder, item) for item in eligible)
         if not work:
             raise ValueError("Nenhum arquivo Excel elegível foi encontrado nas pastas disponíveis.")
@@ -96,9 +96,7 @@ class Processor:
                 if not record.issues
                 for day in (record.activity_date - timedelta(days=1), record.activity_date, record.activity_date + timedelta(days=1))
             }
-            if internal_only:
-                self._stage("Comparação entre solicitações letivas", 70)
-            elif not wanted_keys:
+            if not wanted_keys:
                 self._stage("Consulta de agenda dispensada", 70, "não há Evento Avulso válido para comparar")
             elif source == "sql":
                 self._stage("Consultando o Agenda Docente", 55)
@@ -135,13 +133,11 @@ class Processor:
 
         self._stage("Verificando conflitos", 75)
         token.raise_if_cancelled()
-        details = check_conflicts(records, activities, coverage, failed, internal_only=internal_only)
-        if internal_only:
-            for record in records:
-                record.intrajornada_message = record.interjornada_message = "Não verificado - modo Somente letivas."
-        else:
-            self._stage("Validando intrajornada e interjornada", 82)
-            check_rest_rules(records, activities, coverage, failed)
+        details = check_conflicts(records, activities, coverage, failed)
+        self._stage("Validando intrajornada e interjornada", 82)
+        check_rest_rules(records, activities, coverage, failed)
+        for matricula in sorted({activity.matricula for activity in activities if activity.matricula and activity.activity_date is None}):
+            issues.append(["Agenda sem data", matricula, "A agenda tem atividade sem data válida para o docente; as verificações dele ficaram como Não verificado. Corrija a data na fonte da agenda."])
         summary.conflicts = sum(record.result_message.startswith("Conflito") for record in records)
         summary.no_conflicts = sum(record.result_message.startswith("Sem conflito") for record in records)
         summary.not_verified = len(records) - summary.conflicts - summary.no_conflicts
@@ -149,11 +145,11 @@ class Processor:
         summary.intra_irregular = sum(r.intrajornada_message.startswith("Não conforme") for r in records)
         summary.inter_irregular = sum(r.interjornada_message.startswith("Não conforme") for r in records)
         summary.rest_not_verified = sum(r.intrajornada_message.startswith("Não verificado") or r.interjornada_message.startswith("Não verificado") for r in records)
-        if issues or summary.not_verified or summary.intra_irregular or summary.inter_irregular or (summary.rest_not_verified and not internal_only):
+        if issues or summary.not_verified or summary.intra_irregular or summary.inter_irregular or summary.rest_not_verified:
             summary.status = "Concluído com pendências"
         self._stage("Gerando relatório", 90)
         token.raise_if_cancelled()
-        output = export_report(output_dir, summary, records, details, file_rows, issues)
+        output = export_report(output_dir, summary, records, details, file_rows, issues, keep_versions=keep_versions)
         self.last_summary = summary
         self._stage("Finalizando", 100, output.name)
         self.logger.info("Relatório gerado: %s", output)

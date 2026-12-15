@@ -12,6 +12,11 @@ def application_root() -> Path:
     return Path(sys.executable).resolve().parent if getattr(sys, "frozen", False) else Path(__file__).resolve().parent.parent.parent
 
 
+def resource_root() -> Path:
+    """Folder with the files bundled in the executable (frontend, assets, default SQL)."""
+    return Path(sys._MEIPASS) if getattr(sys, "frozen", False) else application_root()
+
+
 def default_config_path() -> Path:
     return application_root() / "config" / "config.json"
 
@@ -19,8 +24,8 @@ def default_config_path() -> Path:
 def load_config(path: Path | None = None) -> dict[str, Any]:
     path = path or default_config_path()
     example = application_root() / "config" / "config.example.json"
-    if not example.exists() and getattr(sys, "frozen", False):
-        example = Path(sys._MEIPASS) / "config.example.json"
+    if not example.exists():
+        example = resource_root() / "config" / "config.example.json"
     source = path if path.exists() else example
     if not source.exists():
         raise FileNotFoundError(f"Configuração não encontrada: {source}")

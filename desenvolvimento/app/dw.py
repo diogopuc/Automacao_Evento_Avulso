@@ -141,34 +141,29 @@ def load_dw_export(
         raise ValueError("Arquivo da view está vazio.") from exc
     columns = _headers(header)
     activities: list[DwActivity] = []
+    wanted_teachers = None if wanted_keys is None else {teacher for teacher, _ in wanted_keys}
     processed = 0
-    for row_number, row in rows:
+    for _, row in rows:
         processed += 1
         if token and processed % 500 == 0:
             token.raise_if_cancelled()
-        matricula = normalize_id(row.get(columns["matricula"]))
-        activity_date = parse_date(_date_value(row.get(columns["data"])))
-        if not any(value not in (None, "") for value in row.values()):
-            continue
-        if not matricula or not activity_date:
-            raise ValueError(f"Linha {row_number} da base possui matrícula ou data ausente ou inválida; não é possível garantir a comparação.")
-        start_time = parse_time(_date_value(row.get(columns["inicio"])))
-        end_time = parse_time(_date_value(row.get(columns["fim"])))
-        key = (matricula, activity_date)
-        if wanted_keys is not None and key not in wanted_keys:
-            if on_progress and processed % 1000 == 0:
-                on_progress(processed, total)
-            continue
-        issues: list[str] = []
-        if not matricula:
-            issues.append("Matrícula inválida no arquivo da view")
-        if not activity_date:
-            issues.append("Data inválida no arquivo da view")
-        if not start_time or not end_time or end_time <= start_time:
-            issues.append("Intervalo inválido no arquivo da view")
-        activities.append(DwActivity(matricula, activity_date, start_time, end_time, str(row.get(columns["tipo"]) or ""), str(row.get(columns["descricao"]) or ""), tuple(issues)))
         if on_progress and processed % 1000 == 0:
             on_progress(processed, total)
+        # Mesma regra da fonte SQL: sem matrícula, a atividade não pertence a nenhum docente;
+        # com data inválida, ela restringe somente as conclusões do próprio docente.
+        matricula = normalize_id(row.get(columns["matricula"]))
+        if not matricula or (wanted_teachers is not None and matricula not in wanted_teachers):
+            continue
+        activity_date = parse_date(_date_value(row.get(columns["data"])))
+        if activity_date is None:
+            activities.append(DwActivity(matricula, None, None, None, None, None, ("Data vazia ou inválida no arquivo da view",)))
+            continue
+        if wanted_keys is not None and (matricula, activity_date) not in wanted_keys:
+            continue
+        start_time = parse_time(_date_value(row.get(columns["inicio"])))
+        end_time = parse_time(_date_value(row.get(columns["fim"])))
+        issues = () if start_time and end_time and end_time > start_time else ("Intervalo inválido no arquivo da view",)
+        activities.append(DwActivity(matricula, activity_date, start_time, end_time, str(row.get(columns["tipo"]) or ""), str(row.get(columns["descricao"]) or ""), issues))
     if token:
         token.raise_if_cancelled()
     if on_progress:

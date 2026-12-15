@@ -1,10 +1,25 @@
-
-/base_dw.xlsx
-/dados/base_dw.xlsx
+# Python
 __pycache__/
 *.pyc
-resultados/
+.pytest_cache/
+.venv/
+
+# Builds do PyInstaller (gere com o comando do README)
 build/
 dist/
-EventosAvulsos.spec
+build_*/
+dist_*/
+*.spec
 /EventosAvulsos.exe
+
+# Configuração pessoal (use config/config.example.json como modelo)
+/config/config.json
+
+# Dados de entrada, bases exportadas e resultados
+/1. LETIVA/
+/3. LETIVA*/
+/IGNORAR/
+/base_dw.xlsx
+/dados/*.xlsx
+resultados/
+desenvolvimento/exemplos/dados_ficticios/

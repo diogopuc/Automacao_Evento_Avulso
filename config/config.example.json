@@ -1,10 +1,12 @@
 {
   "input_directory": "",
   "output_directory": "",
+  "versionamento_manter": 20,
   "sql_server": {
     "server": "",
     "database": "",
-    "authentication": "windows",
+    "authentication": "entra",
+    "email": "",
     "query_files": ["dados/atividade_do_docente.sql"]
   },
   "source_folders": [

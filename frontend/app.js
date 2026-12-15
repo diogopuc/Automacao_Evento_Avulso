@@ -270,7 +270,6 @@ async function poll() {
       const config = await request('/api/config');
       if (!config.profiles.length) throw new Error('Cadastre um perfil de template em config/config.json.');
       $('profile').replaceChildren(...config.profiles.map((profile) => new Option(profile.name, profile.id)));
-      form.elements.source.value = config.source === 'sql' ? 'sql' : 'excel';
       $('excel-path').value = config.excelPath;
       available = config.reports;
       ready = true;

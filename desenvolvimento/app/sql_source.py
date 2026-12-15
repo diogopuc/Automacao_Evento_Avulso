@@ -10,12 +10,13 @@ from pathlib import Path
 from threading import Lock
 from typing import Callable
 
-from .config import application_root
+from .config import application_root, resource_root
 from .models import CancelledError, CancellationToken, DwActivity
 from .normalize import normalize_id, parse_date, parse_time
 
 DRIVER = "ODBC Driver 18 for SQL Server"
-BATCH_SIZE = 500
+# Cada período usa 3 parâmetros; o SQL Server aceita até 2100 por comando.
+PERIODS_PER_QUERY = 600
 QUERY_TIMEOUT_SECONDS = 180
 FIELDS = ("matricula", "data", "inicio", "fim", "tipo", "descricao")
 QUERY_HEADER = re.compile(r"^\s*--\s*consulta:\s*([\w.-]+)\s*$", re.IGNORECASE)
@@ -26,43 +27,17 @@ class SqlSourceError(RuntimeError):
     pass
 
 
-def _identifier(name: object) -> str:
-    if not isinstance(name, str) or not name.strip() or len(name) > 128 or any(ord(char) < 32 for char in name):
-        raise SqlSourceError("Informe nomes válidos para o esquema, a view e as colunas em sql_server.views.")
+def _identifier(name: str) -> str:
     return "[" + name.replace("]", "]]") + "]"
 
 
-@dataclass(frozen=True)
-class AgendaView:
-    schema: str
-    name: str
-    columns: dict[str, str | None]
-
-    @property
-    def qualified(self) -> str:
-        return f"{_identifier(self.schema)}.{_identifier(self.name)}"
-
-    @property
-    def projection(self) -> str:
-        return ", ".join(_identifier(self.columns[field]) if self.columns.get(field) is not None else "NULL" for field in FIELDS)
-
-    @property
-    def relation(self) -> str:
-        return self.qualified
+PROJECTION = ", ".join(f"[agenda].{_identifier(field)}" for field in FIELDS)
 
 
 @dataclass(frozen=True)
 class AgendaQuery:
-    qualified: str
+    name: str
     statement: str
-
-    @property
-    def columns(self) -> dict[str, str]:
-        return {field: field for field in FIELDS}
-
-    @property
-    def projection(self) -> str:
-        return ", ".join(_identifier(field) for field in FIELDS)
 
     @property
     def relation(self) -> str:
@@ -115,59 +90,33 @@ def _queries(path: Path) -> list[AgendaQuery]:
     return [AgendaQuery(name, _query_statement(name, body)) for name, body in blocks.items()]
 
 
-def _sources(settings: dict) -> list[AgendaView | AgendaQuery]:
-    if not isinstance(settings, dict):
-        raise SqlSourceError("A seção sql_server deve ser um objeto no arquivo config/config.json.")
-    if "query_files" in settings:
-        files = settings["query_files"]
-        if not isinstance(files, list) or not files or any(
-            not isinstance(file, str) or not file.strip() or Path(file).suffix.lower() != ".sql" for file in files
-        ):
-            raise SqlSourceError("Informe uma lista de arquivos .sql em sql_server.query_files.")
-        if "query_file" in settings or settings.get("views"):
-            raise SqlSourceError("Ao usar sql_server.query_files, remova query_file e views da configuração.")
-        queries: dict[str, AgendaQuery] = {}
-        for file in files:
-            path = application_root() / file
-            loaded = _queries(path)
-            if len(loaded) != 1:
-                raise SqlSourceError(f"O arquivo {path.name} deve conter exatamente uma consulta.")
-            query = loaded[0]
-            if query.qualified in queries:
-                raise SqlSourceError(f"A consulta {query.qualified} está repetida nos arquivos SQL.")
-            queries[query.qualified] = query
-        return list(queries.values())
-    if "query_file" not in settings:
-        return _views(settings)
-    query_file = settings["query_file"]
-    if not isinstance(query_file, str) or not query_file.strip():
-        raise SqlSourceError("Informe o caminho do arquivo SQL em sql_server.query_file.")
-    if settings.get("views"):
-        raise SqlSourceError("Transfira as views de sql_server.views para o arquivo SQL e remova a lista antiga antes de continuar.")
-    return _queries(application_root() / query_file)
+def _query_path(file: str) -> Path:
+    path = application_root() / file
+    bundled = resource_root() / file
+    return path if path.exists() or not bundled.exists() else bundled
 
 
-def _views(settings: dict) -> list[AgendaView]:
+def _sources(settings: dict) -> list[AgendaQuery]:
     if not isinstance(settings, dict):
         raise SqlSourceError("A seção sql_server deve ser um objeto no arquivo config/config.json.")
-    views = settings.get("views")
-    if not isinstance(views, list) or not views:
-        raise SqlSourceError("Cadastre pelo menos uma view em sql_server.views no arquivo config/config.json.")
-    result = []
-    names = set()
-    for item in views:
-        if not isinstance(item, dict) or not isinstance(item.get("columns"), dict):
-            raise SqlSourceError("Cada view SQL precisa de schema, name e columns.")
-        view = AgendaView(item.get("schema", "dbo"), item.get("name"), item["columns"])
-        key = view.qualified.casefold()
-        if key in names:
-            raise SqlSourceError(f"View cadastrada mais de uma vez: {view.qualified}.")
-        names.add(key)
-        for field in FIELDS:
-            if field in FIELDS[:4] or view.columns.get(field) is not None:
-                _identifier(view.columns.get(field))
-        result.append(view)
-    return result
+    if "query_file" in settings or "views" in settings:
+        raise SqlSourceError("Cadastre as consultas em sql_server.query_files e remova query_file e views da configuração.")
+    files = settings.get("query_files")
+    if not isinstance(files, list) or not files or any(
+        not isinstance(file, str) or not file.strip() or Path(file).suffix.lower() != ".sql" for file in files
+    ):
+        raise SqlSourceError("Informe uma lista de arquivos .sql em sql_server.query_files.")
+    queries: dict[str, AgendaQuery] = {}
+    for file in files:
+        path = _query_path(file)
+        loaded = _queries(path)
+        if len(loaded) != 1:
+            raise SqlSourceError(f"O arquivo {path.name} deve conter exatamente uma consulta.")
+        query = loaded[0]
+        if query.name in queries:
+            raise SqlSourceError(f"A consulta {query.name} está repetida nos arquivos SQL.")
+        queries[query.name] = query
+    return list(queries.values())
 
 
 def _odbc_value(value: str) -> str:
@@ -228,14 +177,10 @@ def _connect(settings: dict):
         yield connection
 
 
-def _validate_source(cursor, view: AgendaView | AgendaQuery) -> None:
-    if isinstance(view, AgendaView):
-        cursor.execute("SELECT OBJECT_ID(?, 'V')", view.qualified)
-        if cursor.fetchone()[0] is None:
-            raise SqlSourceError(f"View {view.qualified} não encontrada ou sem permissão de leitura.")
-    cursor.execute(f"SELECT TOP (0) {view.projection} FROM {view.relation}")
+def _validate_source(cursor, query: AgendaQuery) -> None:
+    cursor.execute(f"SELECT TOP (0) {PROJECTION} FROM {query.relation}")
     if cursor.description[1][1] not in (date, datetime):
-        raise SqlSourceError(f"A coluna de data de {view.qualified} deve ser do tipo date ou datetime no SQL Server.")
+        raise SqlSourceError(f"A coluna de data de {query.name} deve ser do tipo date ou datetime no SQL Server.")
 
 
 class InteractiveSqlSession:
@@ -296,72 +241,86 @@ def _sql_teacher_key(value: str) -> str:
     return value
 
 
-def _read_period(cursor, view: AgendaView | AgendaQuery, start_day: date, end_exclusive: date, teachers: list[str], token: CancellationToken):
-    matricula = _identifier(view.columns["matricula"])
-    activity_date = _identifier(view.columns["data"])
-    parameters = ", ".join("?" for _ in teachers)
+def _read_batch(cursor, query: AgendaQuery, periods: list[tuple[str, date, date]], token: CancellationToken):
+    """Read every period of the batch in a single pass over the source.
+
+    The periods travel as a parameterized VALUES table joined to the source, so each batch
+    costs one scan instead of one scan per distinct period.
+    """
+    rows_sql = ", ".join("(?, ?, ?)" for _ in periods)
     sql = (
-        f"SELECT {view.projection} FROM {view.relation} "
-        f"CROSS APPLY (VALUES (LTRIM(RTRIM(CONVERT(nvarchar(4000), {matricula}))) COLLATE Latin1_General_100_BIN2)) AS [matricula_origem] ([texto]) "
-        f"CROSS APPLY (VALUES (CASE WHEN LEN([texto]) BETWEEN 1 AND 38 AND [texto] NOT LIKE N'%[^0-9]%' "
-        f"THEN CONVERT(nvarchar(38), TRY_CONVERT(decimal(38,0), [texto])) ELSE [texto] END)) AS [matricula_filtro] ([chave]) "
-        f"WHERE ([chave] IN ({parameters}) AND [chave] <> N'') "
-        f"AND (({activity_date} >= ? AND {activity_date} < ?) OR {activity_date} IS NULL)"
+        f"SELECT {PROJECTION} FROM {query.relation} "
+        "CROSS APPLY (VALUES (LTRIM(RTRIM(CONVERT(nvarchar(4000), [agenda].[matricula]))) COLLATE Latin1_General_100_BIN2)) AS [matricula_origem] ([texto]) "
+        "CROSS APPLY (VALUES (CASE WHEN LEN([texto]) BETWEEN 1 AND 38 AND [texto] NOT LIKE N'%[^0-9]%' "
+        "THEN CONVERT(nvarchar(38), TRY_CONVERT(decimal(38,0), [texto])) ELSE [texto] END)) AS [matricula_filtro] ([chave]) "
+        f"INNER JOIN (VALUES {rows_sql}) AS [filtro] ([chave], [inicio], [fim]) "
+        "ON [filtro].[chave] = [matricula_filtro].[chave] AND [matricula_filtro].[chave] <> N'' "
+        "AND ([agenda].[data] IS NULL OR ([agenda].[data] >= [filtro].[inicio] AND [agenda].[data] < [filtro].[fim]))"
     )
-    wanted = {_sql_teacher_key(teacher): teacher for teacher in teachers}
-    cursor.execute(sql, *wanted, start_day, end_exclusive)
+    wanted: dict[str, str] = {}
+    windows: dict[str, list[tuple[date, date]]] = defaultdict(list)
+    parameters: list[object] = []
+    for teacher, start_day, end_exclusive in periods:
+        key = _sql_teacher_key(teacher)
+        wanted[key] = teacher
+        windows[key].append((start_day, end_exclusive))
+        parameters.extend((key, start_day, end_exclusive))
+    cursor.execute(sql, *parameters)
     while rows := cursor.fetchmany(500):
         token.raise_if_cancelled()
         for raw_id, raw_date, raw_start, raw_end, raw_type, raw_description in rows:
-            teacher = wanted.get(_sql_teacher_key(normalize_id(raw_id) or ""))
+            key = _sql_teacher_key(normalize_id(raw_id) or "")
+            teacher = wanted.get(key)
             scheduled_day = parse_date(raw_date)
             if teacher is None:
-                raise SqlSourceError(f"{view.qualified} retornou uma matrícula fora do filtro. Confira o mapeamento das matrículas.")
+                raise SqlSourceError(f"{query.name} retornou uma matrícula fora do filtro. Confira o mapeamento das matrículas.")
             if scheduled_day is None:
                 yield DwActivity(teacher, None, None, None, None, None, ("Data vazia ou inválida na view",))
                 continue
-            if not start_day <= scheduled_day < end_exclusive:
-                raise SqlSourceError(f"{view.qualified} retornou uma data fora do período consultado. Confira o mapeamento da coluna data.")
+            if not any(start <= scheduled_day < end for start, end in windows[key]):
+                raise SqlSourceError(f"{query.name} retornou uma data fora do período consultado. Confira o mapeamento da coluna data.")
             start, end = _sql_time(raw_start), _sql_time(raw_end)
             issues = () if start is not None and end is not None and end > start else ("Intervalo inválido na view",)
             yield DwActivity(teacher, scheduled_day, start, end, str(raw_type or ""), str(raw_description or ""), issues)
 
 
 def inspect_sql_sources(settings: dict) -> list[str]:
-    views = _sources(settings)
+    queries = _sources(settings)
     session = settings.get("_interactive_session")
     connect = session.connection if session else _connect
     with connect(settings) as connection, closing(connection.cursor()) as cursor:
-        for view in views:
+        for query in queries:
             try:
-                _validate_source(cursor, view)
+                _validate_source(cursor, query)
             except SqlSourceError:
                 raise
             except Exception:
-                raise SqlSourceError(f"Não foi possível validar {view.qualified}. Confira o SQL, as colunas e as permissões.") from None
-    return [view.qualified for view in views]
+                raise SqlSourceError(f"Não foi possível validar {query.name}. Confira o SQL, as colunas e as permissões.") from None
+    return [query.name for query in queries]
 
 
-def _agenda_batches(wanted_keys: set[tuple[str, date]]) -> list[tuple[date, date, list[str]]]:
+def _agenda_periods(wanted_keys: set[tuple[str, date]]) -> list[tuple[str, date, date]]:
+    """Group consecutive days of each teacher into half-open periods."""
     days_by_teacher: dict[str, list[date]] = defaultdict(list)
     for teacher, day in sorted(wanted_keys):
         days_by_teacher[teacher].append(day)
-    periods: dict[tuple[date, date], list[str]] = defaultdict(list)
+    periods: list[tuple[str, date, date]] = []
     next_day = timedelta(days=1)
     for teacher, days in days_by_teacher.items():
         start = days[0]
         end = start + next_day
         for day in days[1:]:
             if day != end:
-                periods[start, end].append(teacher)
+                periods.append((teacher, start, end))
                 start = day
             end = day + next_day
-        periods[start, end].append(teacher)
-    return [
-        (start, end, teachers[offset:offset + BATCH_SIZE])
-        for (start, end), teachers in sorted(periods.items())
-        for offset in range(0, len(teachers), BATCH_SIZE)
-    ]
+        periods.append((teacher, start, end))
+    return periods
+
+
+def _agenda_batches(wanted_keys: set[tuple[str, date]]) -> list[list[tuple[str, date, date]]]:
+    periods = _agenda_periods(wanted_keys)
+    return [periods[offset:offset + PERIODS_PER_QUERY] for offset in range(0, len(periods), PERIODS_PER_QUERY)]
 
 
 def load_sql_activities(
@@ -370,40 +329,43 @@ def load_sql_activities(
     token: CancellationToken,
     on_progress: Callable[[int, int], None],
 ) -> list[DwActivity]:
-    views = _sources(settings)
+    queries = _sources(settings)
     teacher_ids = {teacher for teacher, _ in wanted_keys}
     if len({_sql_teacher_key(teacher) for teacher in teacher_ids}) != len(teacher_ids):
         raise SqlSourceError("As solicitações têm matrículas que diferem apenas pelos zeros iniciais. Padronize esses códigos antes de consultar a agenda.")
     batches = _agenda_batches(wanted_keys)
+    total = len(queries) * len(batches)
     activities: dict[DwActivity, None] = {}
     processed = 0
     token.raise_if_cancelled()
     session = settings.get("_interactive_session")
     connect = session.connection if session else _connect
     with connect(settings) as connection, closing(connection.cursor()) as cursor:
-        for view in views:
+        for query in queries:
             token.raise_if_cancelled()
             try:
-                _validate_source(cursor, view)
+                _validate_source(cursor, query)
             except (SqlSourceError, CancelledError):
                 raise
             except Exception:
-                raise SqlSourceError(f"Não foi possível validar a estrutura de {view.qualified}. Confira o SQL e as permissões.") from None
-            for start, end, teachers in batches:
+                raise SqlSourceError(f"Não foi possível validar a estrutura de {query.name}. Confira o SQL e as permissões.") from None
+            for periods in batches:
                 token.raise_if_cancelled()
                 try:
-                    activities.update(dict.fromkeys(_read_period(cursor, view, start, end, teachers, token)))
+                    activities.update(dict.fromkeys(_read_batch(cursor, query, periods, token)))
                 except (SqlSourceError, CancelledError):
                     raise
                 except Exception as exc:
                     token.raise_if_cancelled()
                     state = exc.args[0] if exc.args and isinstance(exc.args[0], str) else ""
-                    context = f"{view.qualified}, lote {processed + 1}/{len(views) * len(batches)}, período {start:%d/%m/%Y} a {end - timedelta(days=1):%d/%m/%Y}"
+                    first = min(start for _, start, _ in periods)
+                    last = max(end for _, _, end in periods) - timedelta(days=1)
+                    context = f"{query.name}, lote {processed + 1}/{total}, período {first:%d/%m/%Y} a {last:%d/%m/%Y}"
                     if state in ("HYT00", "HYT01") or any("query timeout expired" in str(arg).lower() for arg in exc.args[1:]):
                         raise SqlSourceError(f"Tempo limite de consulta excedido em {context} (limite por consulta: {QUERY_TIMEOUT_SECONDS} s).") from None
                     code = f" SQLSTATE {state}." if re.fullmatch(r"[0-9A-Z]{5}", state) else ""
                     raise SqlSourceError(f"Falha na consulta de {context}.{code}") from None
                 processed += 1
-                on_progress(processed, len(views) * len(batches))
+                on_progress(processed, total)
     token.raise_if_cancelled()
     return list(activities)

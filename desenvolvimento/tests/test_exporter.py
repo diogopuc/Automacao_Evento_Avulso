@@ -60,3 +60,19 @@ def test_report_highlights_only_individual_conflict_cells(tmp_path):
     assert sheet.cell(2, headers["Validação interjornada"]).fill.fgColor.rgb[-6:] == "FF0000"
     assert not next(iter(sheet.tables.values())).tableStyleInfo.showRowStripes
     workbook.close()
+
+
+def test_versioning_keeps_only_the_most_recent_copies(tmp_path):
+    versions = tmp_path / "versionamento"
+    versions.mkdir()
+    for index in range(4):
+        (versions / f"irregularidades_let_ev_2026010{index}_080000_aaaaaaaa.xlsx").write_bytes(b"")
+    (versions / "irregularidades_EV_20250101_080000_aaaaaaaa.xlsx").write_bytes(b"")
+    summary = RunSummary("exec", "2026-10-28T08:00:00", "base")
+    export_report(tmp_path, summary, [], [], [], [], keep_versions=3)
+    export_report(tmp_path, summary, [], [], [], [], keep_versions=3)
+    kept = sorted(path.name for path in versions.glob("irregularidades_let_ev_*.xlsx"))
+    assert len(kept) == 3
+    assert kept[:2] == ["irregularidades_let_ev_20260102_080000_aaaaaaaa.xlsx", "irregularidades_let_ev_20260103_080000_aaaaaaaa.xlsx"]
+    assert len(list(versions.glob("detalhes_irregularidades_EV_*.xlsx"))) == 1
+    assert (versions / "irregularidades_EV_20250101_080000_aaaaaaaa.xlsx").exists()

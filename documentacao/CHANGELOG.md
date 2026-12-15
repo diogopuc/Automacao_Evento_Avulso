@@ -6,6 +6,12 @@ Este arquivo concentra as alterações funcionais do projeto. O lançamento da i
 - incremente o terceiro número para correções e ajustes sem mudança de escopo;
 - registre a versão mais recente no topo, com uma frase clara sobre o impacto da alteração.
 
+## v2.6.0 - 2026-12-15
+
+### Alterado
+
+- A configuração SQL aceita uma lista de arquivos com uma consulta por arquivo. A consulta principal passa a ficar em `dados/atividade_do_docente.sql`.
+
 ## v2.5.4 - 2026-12-09
 
 ### Alterado

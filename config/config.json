@@ -5,7 +5,7 @@
     "server": "sqldb-coe-pucpr.database.windows.net",
     "database": "sqldb-coe-pucpr-dw",
     "authentication": "windows",
-    "query_file": "dados/consultas_agenda.sql"
+    "query_files": ["dados/atividade_do_docente.sql"]
   },
   "source_folders": [
     {

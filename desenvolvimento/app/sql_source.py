@@ -118,6 +118,25 @@ def _queries(path: Path) -> list[AgendaQuery]:
 def _sources(settings: dict) -> list[AgendaView | AgendaQuery]:
     if not isinstance(settings, dict):
         raise SqlSourceError("A seção sql_server deve ser um objeto no arquivo config/config.json.")
+    if "query_files" in settings:
+        files = settings["query_files"]
+        if not isinstance(files, list) or not files or any(
+            not isinstance(file, str) or not file.strip() or Path(file).suffix.lower() != ".sql" for file in files
+        ):
+            raise SqlSourceError("Informe uma lista de arquivos .sql em sql_server.query_files.")
+        if "query_file" in settings or settings.get("views"):
+            raise SqlSourceError("Ao usar sql_server.query_files, remova query_file e views da configuração.")
+        queries: dict[str, AgendaQuery] = {}
+        for file in files:
+            path = application_root() / file
+            loaded = _queries(path)
+            if len(loaded) != 1:
+                raise SqlSourceError(f"O arquivo {path.name} deve conter exatamente uma consulta.")
+            query = loaded[0]
+            if query.qualified in queries:
+                raise SqlSourceError(f"A consulta {query.qualified} está repetida nos arquivos SQL.")
+            queries[query.qualified] = query
+        return list(queries.values())
     if "query_file" not in settings:
         return _views(settings)
     query_file = settings["query_file"]

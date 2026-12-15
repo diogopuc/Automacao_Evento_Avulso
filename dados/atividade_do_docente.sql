@@ -1,6 +1,6 @@
 -- Agenda Docente: a consulta abaixo usa a view institucional de atividades.
--- Cada bloco começa com "-- consulta: nome_unico" e contém um SELECT.
--- Para incluir outra fonte da agenda, duplique o bloco com outro nome.
+-- Cada arquivo contém uma consulta com o cabeçalho "-- consulta: nome_unico".
+-- Cadastre os arquivos das fontes complementares em sql_server.query_files.
 -- Mantenha os seis aliases. Use NULL para tipo ou descricao quando necessário.
 -- A automação aplica os filtros de matrícula e data ao resultado de cada bloco,
 -- incluindo os dias vizinhos para interjornada. Mantenha o período sem recorte fixo.

@@ -55,15 +55,15 @@ Use uma conta com acesso de leitura às views da agenda. Preencha a seção `sql
   "server": "servidor.exemplo",
   "database": "nome_do_banco",
   "authentication": "windows",
-  "query_file": "dados/consultas_agenda.sql"
+  "query_files": ["dados/atividade_do_docente.sql"]
 }
 ```
 
 Use `windows` para autenticação integrada. Para usuário e senha do banco, use `sql` e disponibilize `EVENTOS_SQL_USER` e `EVENTOS_SQL_PASSWORD` no ambiente do processo que inicia o aplicativo. A conexão é criptografada e exige um certificado confiável no Windows. As credenciais não devem ser incluídas em `config.json`.
 
-O bloco `atividades_docente` em [`dados/consultas_agenda.sql`](../dados/consultas_agenda.sql) usa a view `[ANALYTICS_AT].[Relatório de Atividades do Docente]`. Cada bloco inicia com `-- consulta: nome_unico` e deve conter um `SELECT` com os aliases `matricula`, `data`, `inicio`, `fim`, `tipo` e `descricao`. Use `NULL AS tipo` ou `NULL AS descricao` quando necessário. A data deve ter tipo SQL `date` ou `datetime` e as matrículas devem manter o mesmo formato das solicitações.
+O arquivo [`dados/atividade_do_docente.sql`](../dados/atividade_do_docente.sql) usa a view `[ANALYTICS_AT].[Relatório de Atividades do Docente]`. Cada arquivo inicia a consulta com `-- consulta: nome_unico` e contém um `SELECT` com os aliases `matricula`, `data`, `inicio`, `fim`, `tipo` e `descricao`. Use `NULL AS tipo` ou `NULL AS descricao` quando necessário. A data deve ter tipo SQL `date` ou `datetime`.
 
-Adicione um bloco com nome diferente para cada fonte complementar da agenda. O aplicativo relê o arquivo a cada teste ou execução, aplica automaticamente os filtros de matrícula e data e inclui os dias vizinhos. Todas as consultas precisam funcionar para que a agenda seja considerada completa. A configuração anterior por `sql_server.views` continua disponível em instalações que já a utilizam sem `query_file`.
+Para acrescentar uma fonte complementar, salve sua consulta em outro arquivo `.sql` na pasta `dados`, dê a ela um nome único no cabeçalho e adicione o caminho à lista `sql_server.query_files`. O aplicativo relê os arquivos a cada teste ou execução, aplica automaticamente os filtros de matrícula e data e inclui os dias vizinhos. Todas as consultas cadastradas precisam funcionar para que a agenda seja considerada completa.
 
 Por linha de comando, use `python -m app.cli --entrada .. --saida ../resultados --fonte sql` a partir de `desenvolvimento`.
 

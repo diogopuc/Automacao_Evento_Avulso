@@ -121,7 +121,7 @@ class Application(ttk.Frame):
         self.validate_base_btn = ttk.Button(tools, text="Validar base", command=self.validate_dw_file)
         self.validate_base_btn.pack(side="left")
         excel_widgets = form.grid_slaves(row=4) + form.grid_slaves(row=5)
-        hint = ttk.Label(form, text="Consultas em dados/consultas_agenda.sql. As datas são consultadas automaticamente.", style="Hint.TLabel", wraplength=500)
+        hint = ttk.Label(form, text="Arquivos SQL definidos em sql_server.query_files. As datas são consultadas automaticamente.", style="Hint.TLabel", wraplength=500)
         hint.grid(row=4, column=1, columnspan=2, sticky="w", pady=8)
 
         def change_source(_event=None) -> None:

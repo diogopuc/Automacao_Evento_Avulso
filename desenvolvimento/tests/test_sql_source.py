@@ -99,7 +99,9 @@ class FakeCursor:
                 raise RuntimeError("erro de driver")
             return
         self.queries.append((query, parameters))
-        self.rows = [(teacher, day, time(8), "09:00:00", None, None) for teacher, day, _ in zip(*[iter(parameters)] * 3)]
+        *teachers, start, end = parameters
+        days = [start + timedelta(days=offset) for offset in range((end - start).days)]
+        self.rows = [(teacher, day, time(8), "09:00:00", None, None) for teacher in teachers for day in days]
 
     def fetchone(self):
         return (1,)
@@ -136,28 +138,37 @@ def test_queries_use_bound_ids_and_dates_and_combine_views(monkeypatch, settings
     assert len(cursor.queries) == 2 and cursor.closed
 
 
-def test_distinct_periods_share_a_single_query_per_source(monkeypatch, settings):
+def test_window_reads_each_source_once_and_keeps_only_requested_days(monkeypatch, settings):
     cursor = FakeCursor()
     configure_fake(monkeypatch, cursor)
     day = date(2026, 12, 9)
     keys = {("1", day), ("1", day + timedelta(days=5)), ("2", day + timedelta(days=9))}
     progress = []
     result = sql_source.load_sql_activities(settings, keys, CancellationToken(), lambda done, total: progress.append((done, total)))
-    assert len(cursor.queries) == 2
-    query, parameters = cursor.queries[0]
-    assert "INNER JOIN (VALUES (?, ?, ?), (?, ?, ?), (?, ?, ?))" in query
-    assert len(parameters) == 9
+    assert [parameters for _, parameters in cursor.queries] == [("1", "2", day, day + timedelta(days=10))] * 2
+    assert "WHERE ([matricula_filtro].[chave] IN (?, ?)" in cursor.queries[0][0]
+    assert "JOIN" not in cursor.queries[0][0]
     assert progress == [(1, 2), (2, 2)]
     assert {(item.matricula, item.activity_date) for item in result} == keys
 
 
-def test_large_requests_are_split_within_the_parameter_limit(monkeypatch, settings):
-    monkeypatch.setattr(sql_source, "PERIODS_PER_QUERY", 2)
+def test_many_teachers_are_split_within_the_parameter_limit(monkeypatch, settings):
+    monkeypatch.setattr(sql_source, "TEACHERS_PER_QUERY", 2)
     cursor = FakeCursor()
     configure_fake(monkeypatch, cursor)
     day = date(2026, 12, 9)
     sql_source.load_sql_activities(settings, {(str(teacher), day) for teacher in range(5)}, CancellationToken(), lambda *_: None)
-    assert [len(parameters) for _, parameters in cursor.queries] == [6, 6, 3, 6, 6, 3]
+    assert [len(parameters) for _, parameters in cursor.queries] == [4, 4, 3, 4, 4, 3]
+
+
+def test_batches_use_windows_of_up_to_31_days_and_skip_gaps():
+    day = date(2027, 1, 1)
+    keys = {("1", day), ("2", day + timedelta(days=30)), ("1", day + timedelta(days=31)), ("3", day + timedelta(days=90))}
+    assert sql_source._agenda_batches(keys) == [
+        (day, day + timedelta(days=31), ["1", "2"]),
+        (day + timedelta(days=31), day + timedelta(days=32), ["1"]),
+        (day + timedelta(days=90), day + timedelta(days=91), ["3"]),
+    ]
 
 
 def test_sql_rejects_dates_outside_the_requested_periods(monkeypatch, settings):
@@ -165,7 +176,7 @@ def test_sql_rejects_dates_outside_the_requested_periods(monkeypatch, settings):
         def execute(self, query, *parameters):
             super().execute(query, *parameters)
             if self.rows:
-                self.rows = [("1", date(2026, 12, 20), time(8), time(9), None, None)]
+                self.rows = [("1", date(2027, 2, 1), time(8), time(9), None, None)]
 
     configure_fake(monkeypatch, OutsideCursor())
     with pytest.raises(sql_source.SqlSourceError, match="data fora do período"):
@@ -178,18 +189,6 @@ def test_failed_view_does_not_return_an_incomplete_agenda(monkeypatch, settings)
     with pytest.raises(sql_source.SqlSourceError, match="agenda_complementar"):
         sql_source.load_sql_activities(settings, {("001234", date(2026, 12, 9))}, CancellationToken(), lambda *_: None)
     assert cursor.closed
-
-
-def test_sql_batches_group_consecutive_dates_without_including_gaps():
-    day = date(2026, 12, 9)
-    assert sql_source._agenda_periods({
-        ("1", day), ("1", day + timedelta(days=1)), ("1", day + timedelta(days=3)),
-        ("2", day), ("2", day + timedelta(days=1)),
-    }) == [
-        ("1", day, day + timedelta(days=2)),
-        ("1", day + timedelta(days=3), day + timedelta(days=4)),
-        ("2", day, day + timedelta(days=2)),
-    ]
 
 
 def test_sql_timeout_reports_view_and_lot_without_driver_message(monkeypatch, settings):
@@ -216,7 +215,7 @@ def test_sql_file_is_reloaded_and_its_queries_receive_agenda_filters(tmp_path, m
     records = sql_source.load_sql_activities(config, {("001234", day)}, CancellationToken(), lambda *_: None)
     query, parameters = cursor.queries[0]
     assert "FROM dbo.AgendaComplementar" in query
-    assert "INNER JOIN (VALUES (?, ?, ?)) AS [filtro]" in query
+    assert "WHERE ([matricula_filtro].[chave] IN (?)" in query
     assert parameters == ("1234", day, day + timedelta(days=1))
     assert records[0].matricula == "001234"
 

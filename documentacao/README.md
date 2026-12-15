@@ -86,7 +86,7 @@ A conexão é criptografada e exige um certificado confiável. Não inclua crede
 
 Cada arquivo de `query_files` contém uma consulta com o cabeçalho `-- consulta: nome_unico` e um `SELECT` com os aliases `matricula`, `data`, `inicio`, `fim`, `tipo` e `descricao`. O arquivo [`dados/atividade_do_docente.sql`](../dados/atividade_do_docente.sql) usa a view `[ANALYTICS_AT].[Relatório de Atividades do Docente]`. Para acrescentar uma fonte, salve outra consulta em um arquivo `.sql` na pasta `dados` e adicione o caminho à lista. Os arquivos são relidos a cada teste ou execução. Todas as consultas precisam funcionar para que a agenda seja considerada completa.
 
-A aplicação filtra a agenda pela matrícula e pelos dias necessários, incluindo os vizinhos. Os períodos de todos os docentes são enviados em lotes de até 600 por comando, para que cada fonte seja lida uma vez por lote.
+A aplicação filtra a agenda pela matrícula e pelos dias necessários, incluindo os vizinhos. Cada consulta cobre até 500 docentes em uma janela de até 31 dias. O tempo total cresce com a quantidade de docentes distintos nas solicitações.
 
 ## Linha de comando
 

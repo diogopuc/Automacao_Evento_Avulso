@@ -15,8 +15,11 @@ from .models import CancelledError, CancellationToken, DwActivity
 from .normalize import normalize_id, parse_date, parse_time
 
 DRIVER = "ODBC Driver 18 for SQL Server"
-# Cada período usa 3 parâmetros; o SQL Server aceita até 2100 por comando.
-PERIODS_PER_QUERY = 600
+# Mesmo tamanho de lote medido na view institucional (cerca de 2,5 s por consulta).
+# O SQL Server aceita até 2100 parâmetros por comando: matrículas + início e fim da janela.
+TEACHERS_PER_QUERY = 500
+# Cada consulta cobre no máximo esta quantidade de dias; os dias não solicitados são descartados ao ler.
+DAYS_PER_QUERY = 31
 QUERY_TIMEOUT_SECONDS = 180
 FIELDS = ("matricula", "data", "inicio", "fim", "tipo", "descricao")
 QUERY_HEADER = re.compile(r"^\s*--\s*consulta:\s*([\w.-]+)\s*$", re.IGNORECASE)
@@ -241,44 +244,46 @@ def _sql_teacher_key(value: str) -> str:
     return value
 
 
-def _read_batch(cursor, query: AgendaQuery, periods: list[tuple[str, date, date]], token: CancellationToken):
-    """Read every period of the batch in a single pass over the source.
+def _read_batch(
+    cursor,
+    query: AgendaQuery,
+    start_day: date,
+    end_exclusive: date,
+    teachers: list[str],
+    wanted_keys: set[tuple[str, date]],
+    token: CancellationToken,
+):
+    """Read one date window for a group of teachers.
 
-    The periods travel as a parameterized VALUES table joined to the source, so each batch
-    costs one scan instead of one scan per distinct period.
+    The filter keeps the shape `chave IN (...)` with a single date range, which the server
+    resolves in a few seconds even on the institutional view. A JOIN with a table of periods
+    exceeded the time limit on the same view.
     """
-    rows_sql = ", ".join("(?, ?, ?)" for _ in periods)
+    parameters = ", ".join("?" for _ in teachers)
     sql = (
         f"SELECT {PROJECTION} FROM {query.relation} "
         "CROSS APPLY (VALUES (LTRIM(RTRIM(CONVERT(nvarchar(4000), [agenda].[matricula]))) COLLATE Latin1_General_100_BIN2)) AS [matricula_origem] ([texto]) "
         "CROSS APPLY (VALUES (CASE WHEN LEN([texto]) BETWEEN 1 AND 38 AND [texto] NOT LIKE N'%[^0-9]%' "
         "THEN CONVERT(nvarchar(38), TRY_CONVERT(decimal(38,0), [texto])) ELSE [texto] END)) AS [matricula_filtro] ([chave]) "
-        f"INNER JOIN (VALUES {rows_sql}) AS [filtro] ([chave], [inicio], [fim]) "
-        "ON [filtro].[chave] = [matricula_filtro].[chave] AND [matricula_filtro].[chave] <> N'' "
-        "AND ([agenda].[data] IS NULL OR ([agenda].[data] >= [filtro].[inicio] AND [agenda].[data] < [filtro].[fim]))"
+        f"WHERE ([matricula_filtro].[chave] IN ({parameters}) AND [matricula_filtro].[chave] <> N'') "
+        "AND (([agenda].[data] >= ? AND [agenda].[data] < ?) OR [agenda].[data] IS NULL)"
     )
-    wanted: dict[str, str] = {}
-    windows: dict[str, list[tuple[date, date]]] = defaultdict(list)
-    parameters: list[object] = []
-    for teacher, start_day, end_exclusive in periods:
-        key = _sql_teacher_key(teacher)
-        wanted[key] = teacher
-        windows[key].append((start_day, end_exclusive))
-        parameters.extend((key, start_day, end_exclusive))
-    cursor.execute(sql, *parameters)
+    wanted = {_sql_teacher_key(teacher): teacher for teacher in teachers}
+    cursor.execute(sql, *wanted, start_day, end_exclusive)
     while rows := cursor.fetchmany(500):
         token.raise_if_cancelled()
         for raw_id, raw_date, raw_start, raw_end, raw_type, raw_description in rows:
-            key = _sql_teacher_key(normalize_id(raw_id) or "")
-            teacher = wanted.get(key)
+            teacher = wanted.get(_sql_teacher_key(normalize_id(raw_id) or ""))
             scheduled_day = parse_date(raw_date)
             if teacher is None:
                 raise SqlSourceError(f"{query.name} retornou uma matrícula fora do filtro. Confira o mapeamento das matrículas.")
             if scheduled_day is None:
                 yield DwActivity(teacher, None, None, None, None, None, ("Data vazia ou inválida na view",))
                 continue
-            if not any(start <= scheduled_day < end for start, end in windows[key]):
+            if not start_day <= scheduled_day < end_exclusive:
                 raise SqlSourceError(f"{query.name} retornou uma data fora do período consultado. Confira o mapeamento da coluna data.")
+            if (teacher, scheduled_day) not in wanted_keys:
+                continue
             start, end = _sql_time(raw_start), _sql_time(raw_end)
             issues = () if start is not None and end is not None and end > start else ("Intervalo inválido na view",)
             yield DwActivity(teacher, scheduled_day, start, end, str(raw_type or ""), str(raw_description or ""), issues)
@@ -299,28 +304,29 @@ def inspect_sql_sources(settings: dict) -> list[str]:
     return [query.name for query in queries]
 
 
-def _agenda_periods(wanted_keys: set[tuple[str, date]]) -> list[tuple[str, date, date]]:
-    """Group consecutive days of each teacher into half-open periods."""
-    days_by_teacher: dict[str, list[date]] = defaultdict(list)
-    for teacher, day in sorted(wanted_keys):
-        days_by_teacher[teacher].append(day)
-    periods: list[tuple[str, date, date]] = []
-    next_day = timedelta(days=1)
-    for teacher, days in days_by_teacher.items():
-        start = days[0]
-        end = start + next_day
-        for day in days[1:]:
-            if day != end:
-                periods.append((teacher, start, end))
-                start = day
-            end = day + next_day
-        periods.append((teacher, start, end))
-    return periods
+def _agenda_batches(wanted_keys: set[tuple[str, date]]) -> list[tuple[date, date, list[str]]]:
+    """Split the requested days into windows of up to DAYS_PER_QUERY days.
 
-
-def _agenda_batches(wanted_keys: set[tuple[str, date]]) -> list[list[tuple[str, date, date]]]:
-    periods = _agenda_periods(wanted_keys)
-    return [periods[offset:offset + PERIODS_PER_QUERY] for offset in range(0, len(periods), PERIODS_PER_QUERY)]
+    Each window starts at a requested day, so gaps without requests are skipped, and ends
+    right after its last requested day. Teachers with requests in the window share queries.
+    """
+    teachers_by_day: dict[date, set[str]] = defaultdict(set)
+    for teacher, day in wanted_keys:
+        teachers_by_day[day].add(teacher)
+    days = sorted(teachers_by_day)
+    batches: list[tuple[date, date, list[str]]] = []
+    index = 0
+    while index < len(days):
+        start = days[index]
+        limit = start + timedelta(days=DAYS_PER_QUERY)
+        teachers: set[str] = set()
+        while index < len(days) and days[index] < limit:
+            teachers |= teachers_by_day[days[index]]
+            index += 1
+        end = days[index - 1] + timedelta(days=1)
+        ordered = sorted(teachers)
+        batches.extend((start, end, ordered[offset:offset + TEACHERS_PER_QUERY]) for offset in range(0, len(ordered), TEACHERS_PER_QUERY))
+    return batches
 
 
 def load_sql_activities(
@@ -349,18 +355,16 @@ def load_sql_activities(
                 raise
             except Exception:
                 raise SqlSourceError(f"Não foi possível validar a estrutura de {query.name}. Confira o SQL e as permissões.") from None
-            for periods in batches:
+            for start, end, teachers in batches:
                 token.raise_if_cancelled()
                 try:
-                    activities.update(dict.fromkeys(_read_batch(cursor, query, periods, token)))
+                    activities.update(dict.fromkeys(_read_batch(cursor, query, start, end, teachers, wanted_keys, token)))
                 except (SqlSourceError, CancelledError):
                     raise
                 except Exception as exc:
                     token.raise_if_cancelled()
                     state = exc.args[0] if exc.args and isinstance(exc.args[0], str) else ""
-                    first = min(start for _, start, _ in periods)
-                    last = max(end for _, _, end in periods) - timedelta(days=1)
-                    context = f"{query.name}, lote {processed + 1}/{total}, período {first:%d/%m/%Y} a {last:%d/%m/%Y}"
+                    context = f"{query.name}, lote {processed + 1}/{total}, período {start:%d/%m/%Y} a {end - timedelta(days=1):%d/%m/%Y}"
                     if state in ("HYT00", "HYT01") or any("query timeout expired" in str(arg).lower() for arg in exc.args[1:]):
                         raise SqlSourceError(f"Tempo limite de consulta excedido em {context} (limite por consulta: {QUERY_TIMEOUT_SECONDS} s).") from None
                     code = f" SQLSTATE {state}." if re.fullmatch(r"[0-9A-Z]{5}", state) else ""

@@ -239,6 +239,14 @@ class WebServer(ThreadingHTTPServer):
 class Handler(BaseHTTPRequestHandler):
     server: WebServer
 
+    def log_request(self, code: int | str = "-", size: int | str = "-") -> None:
+        # A página consulta /api/state a cada segundo; o terminal registra apenas as falhas.
+        if isinstance(code, HTTPStatus):
+            code = code.value
+        if str(code).isdigit() and int(code) < 400:
+            return
+        super().log_request(code, size)
+
     def log_message(self, format: str, *args) -> None:
         if sys.stderr is not None:
             with suppress(OSError, ValueError):

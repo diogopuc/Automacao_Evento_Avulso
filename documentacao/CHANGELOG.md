@@ -11,6 +11,7 @@ Este arquivo concentra as alterações funcionais do projeto. O lançamento da i
 ### Corrigido
 
 - A consulta SQL volta a filtrar a agenda com `matrícula IN (...)` e uma faixa fixa de datas. A tabela de períodos unida à view, adotada na v2.7.0, excedia o tempo limite de 180 segundos no primeiro lote. As datas solicitadas passam a ser agrupadas em janelas de até 31 dias, com até 500 docentes por consulta.
+- O terminal do servidor web registra somente as requisições com erro. As consultas de progresso feitas pela página a cada segundo deixam de aparecer.
 
 ## v2.7.0 - 2026-12-15
 

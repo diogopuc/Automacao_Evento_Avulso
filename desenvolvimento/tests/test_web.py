@@ -192,3 +192,24 @@ def test_web_rejects_invalid_actions_with_clear_messages(tmp_path, monkeypatch):
 def test_static_files_are_served_from_bundled_resources():
     for path, (file, _) in web.STATIC.items():
         assert file.is_file(), path
+
+
+def test_terminal_logs_only_failed_requests(monkeypatch):
+    logged = Mock()
+    monkeypatch.setattr(web.BaseHTTPRequestHandler, "log_message", logged)
+    with web.WebServer(0) as server:
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        base = f"http://127.0.0.1:{server.server_port}"
+        try:
+            for _ in range(3):
+                with urlopen(f"{base}/api/state", timeout=5) as response:
+                    assert response.status == 200
+            with pytest.raises(HTTPError) as missing:
+                urlopen(f"{base}/nao-existe", timeout=5)
+            missing.value.close()
+        finally:
+            server.shutdown()
+            thread.join()
+    assert logged.call_count == 1
+    assert "/nao-existe" in logged.call_args.args[1]

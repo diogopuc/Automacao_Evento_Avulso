@@ -6,6 +6,12 @@ Este arquivo concentra as alterações funcionais do projeto. O lançamento da i
 - incremente o terceiro número para correções e ajustes sem mudança de escopo;
 - registre a versão mais recente no topo, com uma frase clara sobre o impacto da alteração.
 
+## v2.8.0 - 2026-12-15
+
+### Adicionado
+
+- Fonte de pós-graduação em `dados/pos_graduacao.sql`, a partir da view `[DM_GPCA].[VW_PAGAMENTO_PROFESSORES_GPCA]`. As aulas entram, junto com o Relatório de Atividades do Docente, nas verificações de conflito, intrajornada e interjornada.
+
 ## v2.7.1 - 2026-12-15
 
 ### Corrigido

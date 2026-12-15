@@ -15,6 +15,21 @@ Salve uma consulta por arquivo `.sql` em `dados/`. Use um cabeçalho `-- consult
 | `tipo` | Classificação da atividade | Texto para o relatório. Use `NULL AS [tipo]` se a view não tiver esse campo. | `TIPO_ATIVIDADE` |
 | `descricao` | Nome da disciplina ou da atividade | Texto para o relatório. Use `NULL AS [descricao]` se a view não tiver esse campo. | `DISCIPLINA_ATIVIDADE_NOME` |
 
+### Fonte de pós-graduação
+
+A consulta [`pos_graduacao.sql`](../dados/pos_graduacao.sql) usa a view `[DM_GPCA].[VW_PAGAMENTO_PROFESSORES_GPCA]`, com uma linha por aula.
+
+| Alias | Origem em `pos_graduacao.sql` |
+| --- | --- |
+| `matricula` | `CODIGO_PROFESSOR_NO_RH`. A view também tem `MATR_FUNC`; use a coluna que corresponde a `MATRICULA_ADP` e às matrículas das letivas. |
+| `data` | `DATA_AULA`, convertida para `date` |
+| `inicio` | `HORA_INICIO_AULA` |
+| `fim` | `HORA_FIM_AULA` |
+| `tipo` | `Pós-graduação`, seguido de `MODALIDADE_AULA` quando informada |
+| `descricao` | `NOME_DISC`, com `NOME_TURMA` e `CRSO_NOME` quando informados |
+
+Uma aula de pós-graduação que também conste no Relatório de Atividades do Docente aparece nas duas fontes. Nesse caso, um conflito com a letiva lista as duas ocorrências. A jornada não é contada em dobro, porque os intervalos sobrepostos são unidos.
+
 Use datas tipadas diretamente. Para uma coluna textual, converta com `TRY_CONVERT` e o estilo que corresponde ao formato de origem. A consulta atual trata ISO, `AAAAMMDD` e `DD/MM/AAAA`. Preserve datas vazias ou inválidas como `NULL` para que a automação consiga sinalizar a pendência. Evite substituir horários ausentes por meia-noite. Se a fonte tiver uma atividade que cruza a meia-noite, defina com o responsável pela view como ela será representada em intervalos por dia. O verificador atual trata término igual ou anterior ao início como intervalo inválido.
 
 Para registrar a fonte, adicione o caminho a `sql_server.query_files` em `config/config.json`. Os arquivos precisam estar acessíveis com a mesma conexão configurada.

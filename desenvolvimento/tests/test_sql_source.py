@@ -264,3 +264,17 @@ def test_query_file_falls_back_to_the_copy_bundled_in_the_executable(tmp_path, m
     local.mkdir(parents=True)
     (local / "agenda.sql").write_text("-- consulta: local\nSELECT 1 AS matricula\n", encoding="utf-8")
     assert [query.name for query in sql_source._sources({"query_files": ["dados/agenda.sql"]})] == ["local"]
+
+
+def test_project_query_files_follow_the_contract():
+    import json
+
+    from app.config import application_root
+
+    example = json.loads((application_root() / "config" / "config.example.json").read_text(encoding="utf-8"))
+    queries = sql_source._sources(example["sql_server"])
+    assert [query.name for query in queries] == ["atividades_docente", "pos_graduacao"]
+    for query in queries:
+        projection = query.statement.split("FROM", 1)[0]
+        assert all(f"AS [{field}]" in projection for field in sql_source.FIELDS), query.name
+        assert "WHERE" not in query.statement.upper().split("FROM", 1)[1], query.name

@@ -7,7 +7,7 @@
     "database": "",
     "authentication": "entra",
     "email": "",
-    "query_files": ["dados/atividade_do_docente.sql"]
+    "query_files": ["dados/atividade_do_docente.sql", "dados/pos_graduacao.sql"]
   },
   "source_folders": [
     {"name": "1. LETIVA", "enabled": true},

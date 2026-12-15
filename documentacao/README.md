@@ -32,6 +32,7 @@ python -m PyInstaller --noconfirm --onefile --name EventosAvulsos `
   --add-data "../assets/logoPUCPRBranca.png;assets" `
   --add-data "../assets/favicon.png;assets" `
   --add-data "../dados/atividade_do_docente.sql;dados" `
+  --add-data "../dados/pos_graduacao.sql;dados" `
   main.py
 ```
 
@@ -72,7 +73,7 @@ Preencha a seção `sql_server` em `config/config.json`:
   "database": "nome_do_banco",
   "authentication": "entra",
   "email": "",
-  "query_files": ["dados/atividade_do_docente.sql"]
+  "query_files": ["dados/atividade_do_docente.sql", "dados/pos_graduacao.sql"]
 }
 ```
 
@@ -84,7 +85,12 @@ A interface web sempre usa `entra` com o e-mail digitado na tela. Os campos `aut
 
 A conexão é criptografada e exige um certificado confiável. Não inclua credenciais no `config.json`.
 
-Cada arquivo de `query_files` contém uma consulta com o cabeçalho `-- consulta: nome_unico` e um `SELECT` com os aliases `matricula`, `data`, `inicio`, `fim`, `tipo` e `descricao`. O arquivo [`dados/atividade_do_docente.sql`](../dados/atividade_do_docente.sql) usa a view `[ANALYTICS_AT].[Relatório de Atividades do Docente]`. Para acrescentar uma fonte, salve outra consulta em um arquivo `.sql` na pasta `dados` e adicione o caminho à lista. Os arquivos são relidos a cada teste ou execução. Todas as consultas precisam funcionar para que a agenda seja considerada completa.
+Cada arquivo de `query_files` contém uma consulta com o cabeçalho `-- consulta: nome_unico` e um `SELECT` com os aliases `matricula`, `data`, `inicio`, `fim`, `tipo` e `descricao`. Estão cadastradas duas fontes, cujas atividades são somadas antes das verificações:
+
+- [`dados/atividade_do_docente.sql`](../dados/atividade_do_docente.sql): view `[ANALYTICS_AT].[Relatório de Atividades do Docente]`.
+- [`dados/pos_graduacao.sql`](../dados/pos_graduacao.sql): aulas de pós-graduação da view `[DM_GPCA].[VW_PAGAMENTO_PROFESSORES_GPCA]`.
+
+Para acrescentar uma fonte, salve outra consulta em um arquivo `.sql` na pasta `dados` e adicione o caminho à lista. Os arquivos são relidos a cada teste ou execução. Todas as consultas precisam funcionar para que a agenda seja considerada completa.
 
 A aplicação filtra a agenda pela matrícula e pelos dias necessários, incluindo os vizinhos. Cada consulta cobre até 500 docentes em uma janela de até 31 dias. O tempo total cresce com a quantidade de docentes distintos nas solicitações.
 

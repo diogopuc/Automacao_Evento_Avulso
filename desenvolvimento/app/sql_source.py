@@ -105,21 +105,48 @@ def _sources(settings: dict) -> list[AgendaQuery]:
     if "query_file" in settings or "views" in settings:
         raise SqlSourceError("Cadastre as consultas em sql_server.query_files e remova query_file e views da configuração.")
     files = settings.get("query_files")
-    if not isinstance(files, list) or not files or any(
+    if not isinstance(files, list) or (not files and settings.get("pos_graduacao_file") is None) or any(
         not isinstance(file, str) or not file.strip() or Path(file).suffix.lower() != ".sql" for file in files
     ):
         raise SqlSourceError("Informe uma lista de arquivos .sql em sql_server.query_files.")
+    pos_file = settings.get("pos_graduacao_file")
+    if pos_file is not None and pos_file in files:
+        raise SqlSourceError("Retire o arquivo de pós-graduação de sql_server.query_files; ele é lido por sql_server.pos_graduacao_file.")
     queries: dict[str, AgendaQuery] = {}
     for file in files:
-        path = _query_path(file)
-        loaded = _queries(path)
-        if len(loaded) != 1:
-            raise SqlSourceError(f"O arquivo {path.name} deve conter exatamente uma consulta.")
-        query = loaded[0]
+        query = _single_query(file)
         if query.name in queries:
             raise SqlSourceError(f"A consulta {query.name} está repetida nos arquivos SQL.")
         queries[query.name] = query
     return list(queries.values())
+
+
+def _single_query(file: str) -> AgendaQuery:
+    path = _query_path(file)
+    loaded = _queries(path)
+    if len(loaded) != 1:
+        raise SqlSourceError(f"O arquivo {path.name} deve conter exatamente uma consulta.")
+    return loaded[0]
+
+
+def pos_query(settings: dict) -> AgendaQuery | None:
+    """The postgraduate classes query, read from sql_server.pos_graduacao_file when configured."""
+    if not isinstance(settings, dict) or settings.get("pos_graduacao_file") is None:
+        return None
+    file = settings["pos_graduacao_file"]
+    if not isinstance(file, str) or Path(file).suffix.lower() != ".sql":
+        raise SqlSourceError("Informe um arquivo .sql em sql_server.pos_graduacao_file.")
+    return _single_query(file)
+
+
+def _all_queries(settings: dict) -> list[AgendaQuery]:
+    queries = _sources(settings)
+    pos = pos_query(settings)
+    if pos is not None:
+        if any(query.name == pos.name for query in queries):
+            raise SqlSourceError(f"A consulta {pos.name} está repetida nos arquivos SQL.")
+        queries.append(pos)
+    return queries
 
 
 def _odbc_value(value: str) -> str:
@@ -278,7 +305,7 @@ def _read_batch(
             if teacher is None:
                 raise SqlSourceError(f"{query.name} retornou uma matrícula fora do filtro. Confira o mapeamento das matrículas.")
             if scheduled_day is None:
-                yield DwActivity(teacher, None, None, None, None, None, ("Data vazia ou inválida na view",))
+                yield DwActivity(teacher, None, None, None, None, None, ("Data vazia ou inválida na view",), query.name)
                 continue
             if not start_day <= scheduled_day < end_exclusive:
                 raise SqlSourceError(f"{query.name} retornou uma data fora do período consultado. Confira o mapeamento da coluna data.")
@@ -286,14 +313,20 @@ def _read_batch(
                 continue
             start, end = _sql_time(raw_start), _sql_time(raw_end)
             issues = () if start is not None and end is not None and end > start else ("Intervalo inválido na view",)
-            yield DwActivity(teacher, scheduled_day, start, end, str(raw_type or ""), str(raw_description or ""), issues)
+            yield DwActivity(teacher, scheduled_day, start, end, str(raw_type or ""), str(raw_description or ""), issues, query.name)
+
+
+@contextmanager
+def sql_connection(settings: dict):
+    """One connection for every read of an execution: the web session's, or a new one."""
+    session = settings.get("_interactive_session")
+    with (session.connection if session else _connect)(settings) as connection:
+        yield connection
 
 
 def inspect_sql_sources(settings: dict) -> list[str]:
-    queries = _sources(settings)
-    session = settings.get("_interactive_session")
-    connect = session.connection if session else _connect
-    with connect(settings) as connection, closing(connection.cursor()) as cursor:
+    queries = _all_queries(settings)
+    with sql_connection(settings) as connection, closing(connection.cursor()) as cursor:
         for query in queries:
             try:
                 _validate_source(cursor, query)
@@ -329,13 +362,81 @@ def _agenda_batches(wanted_keys: set[tuple[str, date]]) -> list[tuple[date, date
     return batches
 
 
+def sql_teacher_key(value: str) -> str:
+    """Comparable form of a registration: numeric codes ignore leading zeros."""
+    return _sql_teacher_key(value)
+
+
+def load_sql_period(
+    settings: dict,
+    start_day: date,
+    end_day: date,
+    token: CancellationToken,
+    on_progress: Callable[[int, int], None],
+    connection=None,
+) -> list[dict[str, object]]:
+    """Every row of the postgraduate query between start_day and end_day, inclusive.
+
+    Returns all columns of the query, including the optional report columns beyond the six
+    contract aliases. Rows without a valid date do not belong to the period and are skipped.
+    """
+    query = pos_query(settings)
+    if query is None:
+        raise SqlSourceError("Cadastre o arquivo de pós-graduação em sql_server.pos_graduacao_file.")
+    windows = []
+    window_start = start_day
+    while window_start <= end_day:
+        window_end = min(window_start + timedelta(days=DAYS_PER_QUERY), end_day + timedelta(days=1))
+        windows.append((window_start, window_end))
+        window_start = window_end
+    rows: list[dict[str, object]] = []
+    with ExitStack() as stack:
+        if connection is None:
+            connection = stack.enter_context(sql_connection(settings))
+        cursor = stack.enter_context(closing(connection.cursor()))
+        token.raise_if_cancelled()
+        try:
+            _validate_source(cursor, query)
+        except (SqlSourceError, CancelledError):
+            raise
+        except Exception:
+            raise SqlSourceError(f"Não foi possível validar a estrutura de {query.name}. Confira o SQL e as permissões.") from None
+        for index, (window_start, window_end) in enumerate(windows, 1):
+            token.raise_if_cancelled()
+            try:
+                cursor.execute(
+                    f"SELECT [agenda].* FROM {query.relation} WHERE [agenda].[data] >= ? AND [agenda].[data] < ?",
+                    window_start, window_end,
+                )
+                columns = [column[0] for column in cursor.description]
+                while batch := cursor.fetchmany(500):
+                    token.raise_if_cancelled()
+                    rows.extend(dict(zip(columns, row)) for row in batch)
+            except (SqlSourceError, CancelledError):
+                raise
+            except Exception as exc:
+                token.raise_if_cancelled()
+                state = exc.args[0] if exc.args and isinstance(exc.args[0], str) else ""
+                context = f"{query.name}, período {window_start:%d/%m/%Y} a {window_end - timedelta(days=1):%d/%m/%Y}"
+                if state in ("HYT00", "HYT01") or any("query timeout expired" in str(arg).lower() for arg in exc.args[1:]):
+                    raise SqlSourceError(f"Tempo limite de consulta excedido em {context} (limite por consulta: {QUERY_TIMEOUT_SECONDS} s).") from None
+                code = f" SQLSTATE {state}." if re.fullmatch(r"[0-9A-Z]{5}", state) else ""
+                raise SqlSourceError(f"Falha na consulta de {context}.{code}") from None
+            on_progress(index, len(windows))
+    for row in rows:
+        if parse_date(row.get("data")) is None or not start_day <= parse_date(row.get("data")) <= end_day:
+            raise SqlSourceError(f"{query.name} retornou uma data fora do período consultado. Confira o mapeamento da coluna data.")
+    return rows
+
+
 def load_sql_activities(
     settings: dict,
     wanted_keys: set[tuple[str, date]],
     token: CancellationToken,
     on_progress: Callable[[int, int], None],
+    connection=None,
 ) -> list[DwActivity]:
-    queries = _sources(settings)
+    queries = _all_queries(settings)
     teacher_ids = {teacher for teacher, _ in wanted_keys}
     if len({_sql_teacher_key(teacher) for teacher in teacher_ids}) != len(teacher_ids):
         raise SqlSourceError("As solicitações têm matrículas que diferem apenas pelos zeros iniciais. Padronize esses códigos antes de consultar a agenda.")
@@ -344,9 +445,10 @@ def load_sql_activities(
     activities: dict[DwActivity, None] = {}
     processed = 0
     token.raise_if_cancelled()
-    session = settings.get("_interactive_session")
-    connect = session.connection if session else _connect
-    with connect(settings) as connection, closing(connection.cursor()) as cursor:
+    with ExitStack() as stack:
+        if connection is None:
+            connection = stack.enter_context(sql_connection(settings))
+        cursor = stack.enter_context(closing(connection.cursor()))
         for query in queries:
             token.raise_if_cancelled()
             try:

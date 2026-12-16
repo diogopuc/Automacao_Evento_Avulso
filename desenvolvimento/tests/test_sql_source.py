@@ -272,9 +272,50 @@ def test_project_query_files_follow_the_contract():
     from app.config import application_root
 
     example = json.loads((application_root() / "config" / "config.example.json").read_text(encoding="utf-8"))
-    queries = sql_source._sources(example["sql_server"])
+    queries = sql_source._all_queries(example["sql_server"])
     assert [query.name for query in queries] == ["atividades_docente", "pos_graduacao"]
     for query in queries:
         projection = query.statement.split("FROM", 1)[0]
         assert all(f"AS [{field}]" in projection for field in sql_source.FIELDS), query.name
         assert "WHERE" not in query.statement.upper().split("FROM", 1)[1], query.name
+
+
+def pos_settings(tmp_path):
+    path = tmp_path / "pos.sql"
+    path.write_text("-- consulta: pos_graduacao\nSELECT m AS matricula, d AS data, i AS inicio, f AS fim, t AS tipo, x AS descricao, p AS Professor FROM dbo.Pos\n", encoding="utf-8")
+    return {"query_files": [], "pos_graduacao_file": str(path)}
+
+
+def test_postgraduate_period_is_read_in_windows_with_every_column(tmp_path, monkeypatch):
+    class PeriodCursor(FakeCursor):
+        def execute(self, query, *parameters):
+            if query.startswith("SELECT TOP (0)"):
+                return
+            self.queries.append((query, parameters))
+            start, _ = parameters
+            self.description = [(name, object) for name in ("matricula", "data", "inicio", "fim", "tipo", "descricao", "Professor")]
+            self.rows = [("1", start, time(8), time(9), "Pós", "Aula", "Docente")]
+
+    cursor = PeriodCursor()
+    configure_fake(monkeypatch, cursor)
+    start = date(2026, 12, 1)
+    rows = sql_source.load_sql_period(pos_settings(tmp_path), start, date(2027, 1, 15), CancellationToken(), lambda *_: None)
+    assert [parameters for _, parameters in cursor.queries] == [(start, date(2027, 1, 1)), (date(2027, 1, 1), date(2027, 1, 16))]
+    assert cursor.queries[0][0].startswith("SELECT [agenda].* FROM (")
+    assert rows[0] == {"matricula": "1", "data": start, "inicio": time(8), "fim": time(9), "tipo": "Pós", "descricao": "Aula", "Professor": "Docente"}
+
+
+def test_postgraduate_query_is_also_an_agenda_source_tagged_by_name(tmp_path, monkeypatch):
+    cursor = FakeCursor()
+    configure_fake(monkeypatch, cursor)
+    day = date(2026, 12, 9)
+    activities = sql_source.load_sql_activities(pos_settings(tmp_path), {("1", day)}, CancellationToken(), lambda *_: None)
+    assert [item.source for item in activities] == ["pos_graduacao"]
+    assert sql_source.inspect_sql_sources(pos_settings(tmp_path)) == ["pos_graduacao"]
+
+
+def test_postgraduate_file_cannot_also_be_an_agenda_file(tmp_path):
+    settings = pos_settings(tmp_path)
+    settings["query_files"] = [settings["pos_graduacao_file"]]
+    with pytest.raises(sql_source.SqlSourceError, match="pos_graduacao_file"):
+        sql_source.inspect_sql_sources(settings)

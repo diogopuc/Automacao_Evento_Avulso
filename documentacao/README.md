@@ -45,16 +45,16 @@ No menu lateral, use **Verificação** para configurar e iniciar o processamento
 1. Escolha o **Perfil de template** e use **Conferir solicitações** para ver a quantidade de planilhas e o mapeamento das colunas do primeiro arquivo.
 2. Em **Fonte da agenda docente**, escolha **Excel** ou **SQL Server**.
 3. No modo Excel, clique em **Selecionar arquivo** ou cole o caminho da base. A planilha precisa ter as colunas `MATRICULA_ADP`, `DATA`, `HORARIO_INICIO HR Relogio`, `HORARIO_FIM HR Relogio`, `TIPO_ATIVIDADE` e `DISCIPLINA_ATIVIDADE_NOME`. Informe a cobertura da exportação, incluindo os dias vizinhos usados na interjornada, e clique em **Validar base**.
-4. No modo SQL Server, informe o **E-mail corporativo** e clique em **Testar conexão e consultas**.
+4. No modo SQL Server, informe o **E-mail corporativo** e clique em **Testar conexão e consultas**. Para verificar também as aulas de pós-graduação, informe o início e o fim em **Aulas de pós-graduação**, com até 366 dias.
 5. Clique em **Executar verificação** e acompanhe a execução.
 
 As pastas de entrada são definidas em `input_directory` e `source_folders` no `config/config.json`. Somente as planilhas `.xlsx` e `.xlsm` no primeiro nível de cada pasta são lidas. Uma pasta habilitada sem planilhas fica registrada no log, sem gerar pendência. Quando uma célula do template contém fórmula, é usado o valor calculado salvo pelo Excel.
 
 ## Relatórios
 
-O relatório principal é salvo em `resultados/irregularidades_let_ev.xlsx` e contém somente a aba **Letivas**. Para cada solicitação, ela traz:
+O relatório principal é salvo em `resultados/irregularidades_let_ev.xlsx`. A aba **Letivas** traz uma linha por solicitação. Quando o período da pós-graduação é informado, a aba **Pós-graduação** traz uma linha por aula do período, com professor, estabelecimento, escola, curso, turma, disciplina e modalidade. As duas abas trazem:
 
-- **Resultado da verificação**: `Conflito`, `Sem conflito` ou `Não verificado`. Reúne os conflitos com a agenda docente e com outras solicitações, inclusive linhas da mesma planilha.
+- **Resultado da verificação**: `Conflito`, `Sem conflito` ou `Não verificado`. Reúne os conflitos com a agenda docente, com as solicitações letivas e com as aulas de pós-graduação, inclusive entre linhas da mesma aba.
 - **Validação intrajornada** e **Validação interjornada**.
 
 O arquivo `resultados/detalhes_irregularidades_EV.xlsx` contém **Resumo**, **Pendências**, **Arquivos processados**, **Rastreabilidade** e, quando houver ocorrências, **Detalhamento de conflitos**. A aba **Pendências** também lista os docentes com atividade sem data válida na agenda, porque essas atividades impedem conclusões sobre o docente.
@@ -73,7 +73,8 @@ Preencha a seção `sql_server` em `config/config.json`:
   "database": "nome_do_banco",
   "authentication": "entra",
   "email": "",
-  "query_files": ["dados/atividade_do_docente.sql", "dados/pos_graduacao.sql"]
+  "query_files": ["dados/atividade_do_docente.sql"],
+  "pos_graduacao_file": "dados/pos_graduacao.sql"
 }
 ```
 
@@ -85,10 +86,8 @@ A interface web sempre usa `entra` com o e-mail digitado na tela. Os campos `aut
 
 A conexão é criptografada e exige um certificado confiável. Não inclua credenciais no `config.json`.
 
-Cada arquivo de `query_files` contém uma consulta com o cabeçalho `-- consulta: nome_unico` e um `SELECT` com os aliases `matricula`, `data`, `inicio`, `fim`, `tipo` e `descricao`. Estão cadastradas duas fontes, cujas atividades são somadas antes das verificações:
-
-- [`dados/atividade_do_docente.sql`](../dados/atividade_do_docente.sql): view `[ANALYTICS_AT].[Relatório de Atividades do Docente]`.
-- [`dados/pos_graduacao.sql`](../dados/pos_graduacao.sql): aulas de pós-graduação da view `[DM_GPCA].[VW_PAGAMENTO_PROFESSORES_GPCA]`.
+Cada arquivo de `query_files` contém uma consulta com o cabeçalho `-- consulta: nome_unico` e um `SELECT` com os aliases `matricula`, `data`, `inicio`, `fim`, `tipo` e `descricao`. - `query_files` lista as fontes da agenda docente. Hoje: [`dados/atividade_do_docente.sql`](../dados/atividade_do_docente.sql), da view `[ANALYTICS_AT].[Relatório de Atividades do Docente]`.
+- `pos_graduacao_file` indica a consulta das aulas de pós-graduação: [`dados/pos_graduacao.sql`](../dados/pos_graduacao.sql), da view `[DM_GPCA].[VW_PAGAMENTO_PROFESSORES_GPCA]`. Nos dias das letivas, as aulas entram na comparação. Com o período informado, as aulas do período também formam a aba **Pós-graduação**. Colunas além dos seis aliases aparecem somente nessa aba. Não repita esse arquivo em `query_files`.
 
 Para acrescentar uma fonte, salve outra consulta em um arquivo `.sql` na pasta `dados` e adicione o caminho à lista. Os arquivos são relidos a cada teste ou execução. Todas as consultas precisam funcionar para que a agenda seja considerada completa.
 
@@ -100,6 +99,7 @@ Na pasta `desenvolvimento`:
 
 ```powershell
 python -m app.cli --entrada .. --saida ../resultados --fonte sql
+python -m app.cli --entrada .. --saida ../resultados --fonte sql --pos-inicio 01/12/2026 --pos-fim 31/12/2026
 python -m app.cli --entrada .. --saida ../resultados --fonte excel --arquivo-dw ../dados/base_dw.xlsx --cobertura-inicio 01/11/2026 --cobertura-fim 30/11/2026
 ```
 

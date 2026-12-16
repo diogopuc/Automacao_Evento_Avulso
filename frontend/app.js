@@ -90,6 +90,7 @@ function syncForm() {
   $('excel-fields').hidden = !excel;
   $('sql-hint').hidden = !sql;
   $('sql-email').disabled = !sql || locked;
+  for (const id of ['pos-start', 'pos-end']) $(id).disabled = !sql || locked;
   $('source-options').disabled = locked;
   $('profile').disabled = locked;
   for (const id of ['excel-path', 'select-excel', 'start', 'end']) $(id).disabled = !excel || locked;
@@ -166,6 +167,7 @@ function render(state) {
   $('cancel').hidden = !busy;
   $('cancel').disabled = writing || state.status === 'cancelling' || state.progress >= 90;
   $('metrics').hidden = !state.summary;
+  for (const item of $('metrics').querySelectorAll('[data-pos]')) item.hidden = !state.summary?.pos_aulas;
   for (const cell of $('metrics').querySelectorAll('[data-key]')) {
     cell.textContent = state.summary?.[cell.dataset.key]?.toLocaleString('pt-BR') ?? '';
   }

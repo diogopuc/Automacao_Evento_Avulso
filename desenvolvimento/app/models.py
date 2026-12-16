@@ -38,6 +38,12 @@ class RequestRecord:
     result_message: str = ""
     intrajornada_message: str = ""
     interjornada_message: str = ""
+    # "letiva" para as solicitações de Evento Avulso; "pos" para as aulas de pós-graduação.
+    kind: str = "letiva"
+    # Aulas de pós fora do período verificado participam das comparações, mas não do relatório.
+    report: bool = True
+    activity_type: str = ""
+    description: str = ""
 
 
 @dataclass(frozen=True)
@@ -49,6 +55,7 @@ class DwActivity:
     activity_type: str | None
     description: str | None
     issues: tuple[str, ...] = ()
+    source: str = field(default="", compare=False)
 
 
 def invalid_request_schedules(records: list[RequestRecord]) -> tuple[set[tuple[str, date]], set[str]]:
@@ -104,6 +111,12 @@ class RunSummary:
     intra_irregular: int = 0
     inter_irregular: int = 0
     rest_not_verified: int = 0
+    pos_aulas: int = 0
+    pos_conflicts: int = 0
+    pos_no_conflicts: int = 0
+    pos_not_verified: int = 0
+    pos_intra_irregular: int = 0
+    pos_inter_irregular: int = 0
 
 
 class CancelledError(Exception):

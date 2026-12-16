@@ -93,6 +93,14 @@
               <label for="sql-email">E-mail corporativo</label>
               <input id="sql-email" name="sqlEmail" type="email" maxlength="254" autocomplete="username" aria-describedby="sql-login-help" required disabled>
               <p id="sql-login-help" class="hint">Conclua a entrada na janela da Microsoft quando solicitado.</p>
+              <fieldset id="pos-fields" aria-describedby="pos-help">
+                <legend>Aulas de pós-graduação <span class="optional">Opcional</span></legend>
+                <div class="dates">
+                  <div class="field"><label for="pos-start">Início</label><input type="date" id="pos-start" name="posStart" disabled></div>
+                  <div class="field"><label for="pos-end">Fim</label><input type="date" id="pos-end" name="posEnd" disabled></div>
+                </div>
+                <p class="hint" id="pos-help">Informe o período para gerar a aba Pós-graduação, com as aulas verificadas entre si, com as letivas e com a agenda docente.</p>
+              </fieldset>
             </div>
             <p class="hint" id="validation-result" role="status" hidden></p>
             <div id="mapping" class="source-note" hidden>
@@ -120,6 +128,10 @@
             <div class="metric-error"><dt>Com conflito</dt><dd data-key="conflicts"></dd></div>
             <div class="metric-success"><dt>Sem conflito</dt><dd data-key="no_conflicts"></dd></div>
             <div class="metric-warning"><dt>Não verificadas</dt><dd data-key="not_verified"></dd></div>
+            <div data-pos><dt>Aulas de pós-graduação</dt><dd data-key="pos_aulas"></dd></div>
+            <div class="metric-error" data-pos><dt>Pós com conflito</dt><dd data-key="pos_conflicts"></dd></div>
+            <div class="metric-success" data-pos><dt>Pós sem conflito</dt><dd data-key="pos_no_conflicts"></dd></div>
+            <div class="metric-warning" data-pos><dt>Pós não verificadas</dt><dd data-key="pos_not_verified"></dd></div>
           </dl>
           <div class="form-actions">
             <button type="button" id="cancel" hidden>Cancelar execução</button>

@@ -180,6 +180,9 @@ def test_web_rejects_invalid_actions_with_clear_messages(tmp_path, monkeypatch):
             assert post("/api/validate-source", {})[1]["error"] == "Selecione a fonte da agenda."
             assert post("/api/validate-source", {"source": "sql", "sqlEmail": "invalido"})[1]["error"].startswith("Informe um e-mail corporativo válido")
             assert post("/api/run", {"profile": "teste", "source": "letivas"})[1]["error"] == "Selecione a fonte da agenda."
+            pos_only_start = {"profile": "teste", "source": "sql", "sqlEmail": "docente@example.org", "posStart": "2026-12-01"}
+            assert post("/api/run", pos_only_start)[1]["error"] == "Informe as duas datas do período da pós-graduação em ordem cronológica."
+            assert post("/api/run", {**pos_only_start, "posEnd": "2026-11-30"})[0] == 400
             assert post("/api/open-folder", {"folder": "../.."})[1]["error"] == "A pasta do projeto ainda não está disponível."
             assert post("/api/open-folder", {"folder": "input"}) == (200, {"opened": True})
             opened.assert_called_once_with(tmp_path)

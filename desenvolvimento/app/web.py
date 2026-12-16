@@ -165,9 +165,15 @@ class Execution:
         source = options.get("source")
         if source not in ("sql", "excel"):
             raise ValueError("Selecione a fonte da agenda.")
-        base, coverage = None, None
+        base, coverage, pos_period = None, None, None
         if source == "sql":
             config = {**config, "sql_server": interactive_sql_settings(config, options, self.sql_session)}
+            raw_start, raw_end = options.get("posStart"), options.get("posEnd")
+            if raw_start or raw_end:
+                start, end = parse_date(raw_start), parse_date(raw_end)
+                if not start or not end or start > end:
+                    raise ValueError("Informe as duas datas do período da pós-graduação em ordem cronológica.")
+                pos_period = (start, end)
         if source == "excel":
             base = excel_base(options)
             raw_start, raw_end = options.get("start"), options.get("end")
@@ -183,11 +189,11 @@ class Execution:
             self.logs.clear()
             self.state = {"status": "running", "stage": "Iniciando verificação", "progress": 0}
         threading.Thread(
-            target=self._run, args=(config, input_dir, output_dir, profile, base, coverage, source),
+            target=self._run, args=(config, input_dir, output_dir, profile, base, coverage, source, pos_period),
             daemon=True,
         ).start()
 
-    def _run(self, config, input_dir, output_dir, profile, base, coverage, source) -> None:
+    def _run(self, config, input_dir, output_dir, profile, base, coverage, source, pos_period=None) -> None:
         def log(message: str) -> None:
             with self.lock:
                 self.logs.append(message)
@@ -202,7 +208,7 @@ class Execution:
         try:
             logger = configure_logging(output_dir / "logs", uuid4().hex, log)
             processor = Processor(config, logger, progress)
-            processor.run(input_dir, output_dir, profile, base, coverage, self.token, source=source)
+            processor.run(input_dir, output_dir, profile, base, coverage, self.token, source=source, pos_period=pos_period)
             with self.lock:
                 self.state.update(status="completed", stage=processor.last_summary.status, progress=100,
                                   summary=asdict(processor.last_summary))

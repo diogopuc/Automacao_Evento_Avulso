@@ -108,7 +108,7 @@ def check_rest_rules(records: list[RequestRecord], activities: list[DwActivity] 
 
 def _rest_unverified(days: set[tuple[str, date]], invalid_requests: set[tuple[str, date]], unknown_dates: set[str], invalid_agenda: set[tuple[str, date]], coverage: Coverage | None) -> str:
     if days & invalid_requests or any(teacher in unknown_dates for teacher, _ in days):
-        return "Não verificado - há solicitação letiva com dados inválidos para o docente no período analisado."
+        return "Não verificado - há solicitação letiva ou aula de pós-graduação com dados inválidos para o docente no período analisado."
     if days & invalid_agenda:
         return "Não verificado - há atividade da agenda com dados inválidos no período analisado."
     if not coverage or not all(coverage.contains(day) for _, day in days):

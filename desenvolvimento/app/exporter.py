@@ -1,8 +1,9 @@
 from __future__ import annotations
 
 import os
+import re
 import shutil
-from datetime import datetime
+from datetime import date, datetime, time
 from pathlib import Path
 from uuid import uuid4
 
@@ -12,7 +13,7 @@ from openpyxl.utils import get_column_letter
 from openpyxl.worksheet.table import Table, TableStyleInfo
 
 from .models import ConflictDetail, RequestRecord, RunSummary
-from .normalize import safe_text
+from .normalize import normalized_header, safe_text
 
 HEADER = PatternFill("solid", fgColor="8A0538")
 WHITE = Font(color="FFFFFF", bold=True)
@@ -56,8 +57,12 @@ def _write_sheet(workbook: Workbook, title: str, records: list[RequestRecord]) -
         for cell in row:
             if isinstance(cell.value, datetime):
                 cell.number_format = "DD/MM/YYYY HH:MM"
+            elif isinstance(cell.value, date):
+                cell.number_format = "DD/MM/YYYY"
+            elif isinstance(cell.value, time):
+                cell.number_format = "HH:MM"
     if ws.max_row > 1:
-        table = Table(displayName=f"Tabela{title.replace(' ', '').replace('ã', 'a')}", ref=ws.dimensions)
+        table = Table(displayName="Tabela" + re.sub(r"[^A-Za-z0-9]", "", normalized_header(title).title()), ref=ws.dimensions)
         table.tableStyleInfo = TableStyleInfo(name=None, showRowStripes=False, showColumnStripes=False)
         ws.add_table(table)
     else:
@@ -82,6 +87,12 @@ def _summary_sheet(workbook: Workbook, summary: RunSummary) -> None:
         ("Intrajornadas não conformes", summary.intra_irregular),
         ("Interjornadas não conformes", summary.inter_irregular),
         ("Descansos não verificados", summary.rest_not_verified),
+        ("Aulas de pós-graduação", summary.pos_aulas),
+        ("Aulas de pós com conflito", summary.pos_conflicts),
+        ("Aulas de pós sem conflito", summary.pos_no_conflicts),
+        ("Aulas de pós não verificadas", summary.pos_not_verified),
+        ("Intrajornadas não conformes na pós", summary.pos_intra_irregular),
+        ("Interjornadas não conformes na pós", summary.pos_inter_irregular),
     ]
     for row in rows:
         ws.append(row)
@@ -111,17 +122,19 @@ def _prune_versions(versions: Path, stem: str, keep: int) -> None:
         old.unlink(missing_ok=True)
 
 
-def export_report(output_dir: Path, summary: RunSummary, records: list[RequestRecord], details: list[ConflictDetail], file_rows: list[list[object]], issues: list[list[object]], *, keep_versions: int = DEFAULT_KEEP_VERSIONS) -> Path:
+def export_report(output_dir: Path, summary: RunSummary, records: list[RequestRecord], details: list[ConflictDetail], file_rows: list[list[object]], issues: list[list[object]], *, pos_records: list[RequestRecord] | None = None, keep_versions: int = DEFAULT_KEEP_VERSIONS) -> Path:
     output_dir.mkdir(parents=True, exist_ok=True)
     workbook = Workbook()
     workbook.remove(workbook.active)
     _write_sheet(workbook, "Letivas", records)
+    if pos_records is not None:
+        _write_sheet(workbook, "Pós-graduação", pos_records)
     technical = Workbook()
     technical.remove(technical.active)
     _summary_sheet(technical, summary)
     _simple_table(technical, "Pendências", ["Categoria", "Origem", "Mensagem"], issues)
     _simple_table(technical, "Arquivos processados", ["Pasta", "Arquivo", "Status", "Mensagem"], file_rows)
-    _simple_table(technical, "Rastreabilidade", ["ID do registro", "Arquivo de origem", "Aba de origem", "Linha de origem"], [[record.record_id, safe_text(record.source_file), safe_text(record.source_sheet), record.source_row] for record in records])
+    _simple_table(technical, "Rastreabilidade", ["ID do registro", "Arquivo de origem", "Aba de origem", "Linha de origem"], [[record.record_id, safe_text(record.source_file), safe_text(record.source_sheet), record.source_row or None] for record in records + (pos_records or [])])
     if details:
         _simple_table(technical, "Detalhamento de conflitos", ["ID do registro", "Matrícula", "Data", "Início Evento", "Fim Evento", "Início DW", "Fim DW", "Tipo DW", "Atividade DW"], [[detail.request_id, detail.matricula, detail.activity_date, detail.event_start, detail.event_end, detail.dw_start, detail.dw_end, detail.dw_type, detail.dw_description] for detail in details])
     target = output_dir / "irregularidades_let_ev.xlsx"

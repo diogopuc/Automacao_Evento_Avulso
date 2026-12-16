@@ -6,6 +6,18 @@ Este arquivo concentra as alterações funcionais do projeto. O lançamento da i
 - incremente o terceiro número para correções e ajustes sem mudança de escopo;
 - registre a versão mais recente no topo, com uma frase clara sobre o impacto da alteração.
 
+## v2.9.0 - 2026-12-16
+
+### Adicionado
+
+- Aba **Pós-graduação** no relatório `irregularidades_let_ev.xlsx`, gerada quando o período das aulas é informado no modo SQL Server. Cada aula é verificada com as outras aulas de pós, com as letivas e com a agenda docente, e recebe as validações de intrajornada e interjornada.
+- Indicadores de aulas de pós-graduação no Acompanhamento e no Resumo, e opções `--pos-inicio` e `--pos-fim` na linha de comando.
+
+### Alterado
+
+- A consulta de pós-graduação passa a ser indicada em `sql_server.pos_graduacao_file`, fora de `query_files`, e usa `MATR_FUNC` como matrícula.
+- Uma atividade da agenda com a mesma matrícula, data e horários de uma aula de pós-graduação é tratada como a mesma aula.
+
 ## v2.8.0 - 2026-12-15
 
 ### Adicionado

@@ -3,11 +3,14 @@ from __future__ import annotations
 import os
 import re
 import shutil
+import warnings
 from datetime import date, datetime, time
 from pathlib import Path
 from uuid import uuid4
+from zipfile import ZipFile
 
-from openpyxl import Workbook, load_workbook
+from openpyxl import Workbook
+from openpyxl.cell import WriteOnlyCell
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 from openpyxl.worksheet.table import Table, TableStyleInfo
@@ -25,48 +28,82 @@ INTERJORNADA = "Validação interjornada"
 DEFAULT_KEEP_VERSIONS = 20
 
 
-def _write_sheet(workbook: Workbook, title: str, records: list[RequestRecord]) -> None:
-    ws = workbook.create_sheet(title)
-    data_headers: list[str] = []
-    for record in records:
-        for header in record.values:
-            if header not in data_headers:
-                data_headers.append(header)
-    headers = data_headers + [RESULT_TYPE, RESULT_MESSAGE, INTRAJORNADA, INTERJORNADA]
-    ws.append(headers)
-    for cell in ws[1]:
+WRAP = Alignment(wrap_text=True, vertical="top")
+HIGHLIGHT_FONT = Font(color="FFFFFF")
+# datetime antes de date, porque datetime é subclasse de date.
+NUMBER_FORMATS = ((datetime, "DD/MM/YYYY HH:MM"), (date, "DD/MM/YYYY"), (time, "HH:MM"))
+
+
+def _header_cells(ws, headers: list[str]) -> list[WriteOnlyCell]:
+    cells = []
+    for header in headers:
+        cell = WriteOnlyCell(ws, value=header)
         cell.fill = HEADER
         cell.font = WHITE
+        cells.append(cell)
+    return cells
+
+
+def _cell(ws, value, *, wrap: bool = False, highlight: bool = False):
+    """Plain values go straight to the row; a styled cell is built only when needed."""
+    value = safe_text(value)
+    number_format = next((pattern for kind, pattern in NUMBER_FORMATS if isinstance(value, kind)), None)
+    if not wrap and number_format is None:
+        return value
+    cell = WriteOnlyCell(ws, value=value)
+    if number_format:
+        cell.number_format = number_format
+    if wrap:
+        cell.alignment = WRAP
+    if highlight:
+        cell.fill = RED
+        cell.font = HIGHLIGHT_FONT
+    return cell
+
+
+def _write_sheet(workbook: Workbook, title: str, records: list[RequestRecord]) -> None:
+    """Stream one row per record; the workbook is write-only, so rows are never kept in memory."""
+    ws = workbook.create_sheet(title)
+    data_headers: list[str] = []
+    seen: set[str] = set()
     for record in records:
+        for header in record.values:
+            if header not in seen:
+                seen.add(header)
+                data_headers.append(header)
+    headers = data_headers + [RESULT_TYPE, RESULT_MESSAGE, INTRAJORNADA, INTERJORNADA]
+
+    def row_values(record: RequestRecord) -> list[object]:
         values = [record.values.get(header, "") for header in data_headers]
-        values.extend((record.result_type, record.result_message, record.intrajornada_message, record.interjornada_message))
-        ws.append([safe_text(value) for value in values])
+        return values + [record.result_type, record.result_message, record.intrajornada_message, record.interjornada_message]
+
+    sample = [row_values(record) for record in records[:99]]
+    for index, header in enumerate(headers):
+        lengths = [len(str(header))] + [len(str(safe_text(row[index]) or "")) for row in sample]
+        ws.column_dimensions[get_column_letter(index + 1)].width = min(max(max(lengths) + 2, 12), 55)
     ws.freeze_panes = "A2"
-    for row in range(2, ws.max_row + 1):
-        for header in (RESULT_TYPE, RESULT_MESSAGE, INTRAJORNADA, INTERJORNADA):
-            ws.cell(row, headers.index(header) + 1).alignment = Alignment(wrap_text=True, vertical="top")
-        for header in (RESULT_MESSAGE, INTRAJORNADA, INTERJORNADA):
-            cell = ws.cell(row, headers.index(header) + 1)
-            if str(cell.value or "").startswith(("Conflito", "Não conforme")):
-                cell.fill = RED
-                cell.font = Font(color="FFFFFF")
-    for index, header in enumerate(headers, 1):
-        lengths = [len(str(header))] + [len(str(ws.cell(row, index).value or "")) for row in range(2, min(ws.max_row, 100) + 1)]
-        ws.column_dimensions[get_column_letter(index)].width = min(max(max(lengths) + 2, 12), 55)
-    for row in ws.iter_rows(min_row=2):
-        for cell in row:
-            if isinstance(cell.value, datetime):
-                cell.number_format = "DD/MM/YYYY HH:MM"
-            elif isinstance(cell.value, date):
-                cell.number_format = "DD/MM/YYYY"
-            elif isinstance(cell.value, time):
-                cell.number_format = "HH:MM"
-    if ws.max_row > 1:
-        table = Table(displayName="Tabela" + re.sub(r"[^A-Za-z0-9]", "", normalized_header(title).title()), ref=ws.dimensions)
+    last_column = get_column_letter(len(headers))
+    if records:
+        table = Table(displayName="Tabela" + re.sub(r"[^A-Za-z0-9]", "", normalized_header(title).title()), ref=f"A1:{last_column}{len(records) + 1}")
         table.tableStyleInfo = TableStyleInfo(name=None, showRowStripes=False, showColumnStripes=False)
-        ws.add_table(table)
+        table._initialise_columns()
+        for column, header in zip(table.tableColumns, headers):
+            column.name = str(header)
+        with warnings.catch_warnings():
+            # Aviso fixo do modo write-only; as colunas já foram nomeadas acima.
+            warnings.filterwarnings("ignore", "In write-only mode you must add table columns manually")
+            ws.add_table(table)
     else:
-        ws.auto_filter.ref = ws.dimensions
+        ws.auto_filter.ref = f"A1:{last_column}1"
+    ws.append(_header_cells(ws, headers))
+    data_count = len(data_headers)
+    for record in records:
+        values = row_values(record)
+        row = [_cell(ws, value) for value in values[:data_count]]
+        row.append(_cell(ws, values[data_count], wrap=True))
+        for message in values[data_count + 1:]:
+            row.append(_cell(ws, message, wrap=True, highlight=str(message or "").startswith(("Conflito", "Não conforme"))))
+        ws.append(row)
 
 
 def _summary_sheet(workbook: Workbook, summary: RunSummary) -> None:
@@ -94,26 +131,36 @@ def _summary_sheet(workbook: Workbook, summary: RunSummary) -> None:
         ("Intrajornadas não conformes na pós", summary.pos_intra_irregular),
         ("Interjornadas não conformes na pós", summary.pos_inter_irregular),
     ]
-    for row in rows:
-        ws.append(row)
-    ws["A1"].fill = HEADER
-    ws["A1"].font = WHITE
     ws.column_dimensions["A"].width = 32
     ws.column_dimensions["B"].width = 80
+    first = WriteOnlyCell(ws, value=rows[0][0])
+    first.fill = HEADER
+    first.font = WHITE
+    ws.append([first, rows[0][1]])
+    for row in rows[1:]:
+        ws.append(row)
 
 
 def _simple_table(workbook: Workbook, title: str, headers: list[str], rows: list[list[object]]) -> None:
     ws = workbook.create_sheet(title)
-    ws.append(headers)
-    for cell in ws[1]:
-        cell.fill = HEADER
-        cell.font = WHITE
-    for row in rows:
-        ws.append([safe_text(value) for value in row])
-    ws.freeze_panes = "A2"
-    ws.auto_filter.ref = ws.dimensions
     for index, header in enumerate(headers, 1):
         ws.column_dimensions[get_column_letter(index)].width = min(max(len(header) + 2, 16), 55)
+    ws.freeze_panes = "A2"
+    ws.auto_filter.ref = f"A1:{get_column_letter(len(headers))}{len(rows) + 1}"
+    ws.append(_header_cells(ws, headers))
+    for row in rows:
+        ws.append([_cell(ws, value) for value in row])
+
+
+def _check_saved(path: Path) -> None:
+    """Confirm the saved file is intact before it replaces the current report.
+
+    Checking the zip entries is enough to catch a truncated or corrupted write; opening
+    the workbook would rescan every row of the large sheets.
+    """
+    with ZipFile(path) as archive:
+        if archive.testzip() is not None or "xl/workbook.xml" not in archive.namelist():
+            raise OSError(f"O relatório {path.name} não foi gravado corretamente.")
 
 
 def _prune_versions(versions: Path, stem: str, keep: int) -> None:
@@ -124,13 +171,11 @@ def _prune_versions(versions: Path, stem: str, keep: int) -> None:
 
 def export_report(output_dir: Path, summary: RunSummary, records: list[RequestRecord], details: list[ConflictDetail], file_rows: list[list[object]], issues: list[list[object]], *, pos_records: list[RequestRecord] | None = None, keep_versions: int = DEFAULT_KEEP_VERSIONS) -> Path:
     output_dir.mkdir(parents=True, exist_ok=True)
-    workbook = Workbook()
-    workbook.remove(workbook.active)
+    workbook = Workbook(write_only=True)
     _write_sheet(workbook, "Letivas", records)
     if pos_records is not None:
         _write_sheet(workbook, "Pós-graduação", pos_records)
-    technical = Workbook()
-    technical.remove(technical.active)
+    technical = Workbook(write_only=True)
     _summary_sheet(technical, summary)
     _simple_table(technical, "Pendências", ["Categoria", "Origem", "Mensagem"], issues)
     _simple_table(technical, "Arquivos processados", ["Pasta", "Arquivo", "Status", "Mensagem"], file_rows)
@@ -144,8 +189,8 @@ def export_report(output_dir: Path, summary: RunSummary, records: list[RequestRe
     try:
         workbook.save(temporary)
         technical.save(technical_temporary)
-        load_workbook(temporary, read_only=True).close()
-        load_workbook(technical_temporary, read_only=True).close()
+        _check_saved(temporary)
+        _check_saved(technical_temporary)
         for existing in (target, technical_target):
             if existing.exists():
                 versions = output_dir / "versionamento"

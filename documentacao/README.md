@@ -91,7 +91,7 @@ Cada arquivo de `query_files` contém uma consulta com o cabeçalho `-- consulta
 
 Para acrescentar uma fonte, salve outra consulta em um arquivo `.sql` na pasta `dados` e adicione o caminho à lista. Os arquivos são relidos a cada teste ou execução. Todas as consultas precisam funcionar para que a agenda seja considerada completa.
 
-A aplicação filtra a agenda pela matrícula e pelos dias necessários, incluindo os vizinhos. Cada consulta cobre até 500 docentes em uma janela de até 31 dias. O tempo total cresce com a quantidade de docentes distintos nas solicitações.
+A aplicação filtra a agenda pela matrícula e pelos dias necessários, incluindo os vizinhos. Cada fonte é consultada uma vez por janela de até 31 dias. Até 500 docentes, o filtro de matrícula é aplicado no servidor. Acima disso, a janela é lida inteira por data e as matrículas são filtradas na aplicação, porque cada consulta custa uma leitura completa da view, qualquer que seja o número de docentes.
 
 ## Linha de comando
 

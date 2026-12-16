@@ -6,6 +6,13 @@ Este arquivo concentra as alterações funcionais do projeto. O lançamento da i
 - incremente o terceiro número para correções e ajustes sem mudança de escopo;
 - registre a versão mais recente no topo, com uma frase clara sobre o impacto da alteração.
 
+## v2.9.1 - 2026-12-16
+
+### Corrigido
+
+- Cada fonte SQL passa a ser consultada uma vez por janela de datas. Com mais de 500 docentes na janela, a consulta usa apenas o filtro de datas e as matrículas são filtradas na aplicação, em vez de uma consulta por grupo de 500 docentes. Na execução de 15/12/2026, a consulta levou 66 minutos em 248 comandos; com as mesmas solicitações, passam a ser 2 comandos.
+- O relatório é gravado em modo de fluxo, linha a linha, e a conferência do arquivo gravado deixa de reler todas as linhas. Com 100 mil solicitações, a geração caiu de cerca de 40 para 25 segundos.
+
 ## v2.9.0 - 2026-12-16
 
 ### Adicionado

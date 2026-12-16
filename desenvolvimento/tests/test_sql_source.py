@@ -99,7 +99,7 @@ class FakeCursor:
                 raise RuntimeError("erro de driver")
             return
         self.queries.append((query, parameters))
-        *teachers, start, end = parameters
+        teachers, (start, end) = parameters[:-2], parameters[-2:]
         days = [start + timedelta(days=offset) for offset in range((end - start).days)]
         self.rows = [(teacher, day, time(8), "09:00:00", None, None) for teacher in teachers for day in days]
 
@@ -152,13 +152,30 @@ def test_window_reads_each_source_once_and_keeps_only_requested_days(monkeypatch
     assert {(item.matricula, item.activity_date) for item in result} == keys
 
 
-def test_many_teachers_are_split_within_the_parameter_limit(monkeypatch, settings):
+def test_many_teachers_are_read_once_by_date_and_filtered_locally(monkeypatch, settings):
     monkeypatch.setattr(sql_source, "TEACHERS_PER_QUERY", 2)
-    cursor = FakeCursor()
+
+    class WholeViewCursor(FakeCursor):
+        def execute(self, query, *parameters):
+            super().execute(query, *parameters)
+            if self.queries and self.queries[-1][0] == query:
+                start, _ = parameters
+                self.rows = [(teacher, start, time(8), time(9), None, None) for teacher in ("0001", "2", "3", "99")]
+                self.rows.append(("4", None, None, None, None, None))
+                self.rows.append(("98", None, None, None, None, None))
+
+        def fetchmany(self, _size):
+            rows, self.rows = self.rows, []
+            return rows
+
+    cursor = WholeViewCursor()
     configure_fake(monkeypatch, cursor)
     day = date(2026, 12, 9)
-    sql_source.load_sql_activities(settings, {(str(teacher), day) for teacher in range(5)}, CancellationToken(), lambda *_: None)
-    assert [len(parameters) for _, parameters in cursor.queries] == [4, 4, 3, 4, 4, 3]
+    keys = {(str(teacher), day) for teacher in range(1, 5)}
+    result = sql_source.load_sql_activities(settings, keys, CancellationToken(), lambda *_: None)
+    assert [parameters for _, parameters in cursor.queries] == [(day, day + timedelta(days=1))] * 2
+    assert all("IN (" not in query and "OR [agenda].[data] IS NULL" in query for query, _ in cursor.queries)
+    assert {(item.matricula, item.activity_date) for item in result} == {("1", day), ("2", day), ("3", day), ("4", None)}
 
 
 def test_batches_use_windows_of_up_to_31_days_and_skip_gaps():

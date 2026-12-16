@@ -282,26 +282,35 @@ def _read_batch(
 ):
     """Read one date window for a group of teachers.
 
-    The filter keeps the shape `chave IN (...)` with a single date range, which the server
-    resolves in a few seconds even on the institutional view. A JOIN with a table of periods
-    exceeded the time limit on the same view.
+    Each command costs about one pass over the view, whatever the number of teachers. Up to
+    TEACHERS_PER_QUERY teachers, the server filters `chave IN (...)` with a single date range.
+    Above that, the window is read once by date only and the teachers are filtered here,
+    instead of one pass per group of teachers. A JOIN with a table of periods exceeded the
+    time limit on the institutional view and must not be used.
     """
-    parameters = ", ".join("?" for _ in teachers)
-    sql = (
-        f"SELECT {PROJECTION} FROM {query.relation} "
-        "CROSS APPLY (VALUES (LTRIM(RTRIM(CONVERT(nvarchar(4000), [agenda].[matricula]))) COLLATE Latin1_General_100_BIN2)) AS [matricula_origem] ([texto]) "
-        "CROSS APPLY (VALUES (CASE WHEN LEN([texto]) BETWEEN 1 AND 38 AND [texto] NOT LIKE N'%[^0-9]%' "
-        "THEN CONVERT(nvarchar(38), TRY_CONVERT(decimal(38,0), [texto])) ELSE [texto] END)) AS [matricula_filtro] ([chave]) "
-        f"WHERE ([matricula_filtro].[chave] IN ({parameters}) AND [matricula_filtro].[chave] <> N'') "
-        "AND (([agenda].[data] >= ? AND [agenda].[data] < ?) OR [agenda].[data] IS NULL)"
-    )
     wanted = {_sql_teacher_key(teacher): teacher for teacher in teachers}
-    cursor.execute(sql, *wanted, start_day, end_exclusive)
+    by_date = len(teachers) > TEACHERS_PER_QUERY
+    if by_date:
+        sql = f"SELECT {PROJECTION} FROM {query.relation} WHERE ([agenda].[data] >= ? AND [agenda].[data] < ?) OR [agenda].[data] IS NULL"
+        cursor.execute(sql, start_day, end_exclusive)
+    else:
+        parameters = ", ".join("?" for _ in teachers)
+        sql = (
+            f"SELECT {PROJECTION} FROM {query.relation} "
+            "CROSS APPLY (VALUES (LTRIM(RTRIM(CONVERT(nvarchar(4000), [agenda].[matricula]))) COLLATE Latin1_General_100_BIN2)) AS [matricula_origem] ([texto]) "
+            "CROSS APPLY (VALUES (CASE WHEN LEN([texto]) BETWEEN 1 AND 38 AND [texto] NOT LIKE N'%[^0-9]%' "
+            "THEN CONVERT(nvarchar(38), TRY_CONVERT(decimal(38,0), [texto])) ELSE [texto] END)) AS [matricula_filtro] ([chave]) "
+            f"WHERE ([matricula_filtro].[chave] IN ({parameters}) AND [matricula_filtro].[chave] <> N'') "
+            "AND (([agenda].[data] >= ? AND [agenda].[data] < ?) OR [agenda].[data] IS NULL)"
+        )
+        cursor.execute(sql, *wanted, start_day, end_exclusive)
     while rows := cursor.fetchmany(500):
         token.raise_if_cancelled()
         for raw_id, raw_date, raw_start, raw_end, raw_type, raw_description in rows:
             teacher = wanted.get(_sql_teacher_key(normalize_id(raw_id) or ""))
             scheduled_day = parse_date(raw_date)
+            if teacher is None and by_date:
+                continue
             if teacher is None:
                 raise SqlSourceError(f"{query.name} retornou uma matrícula fora do filtro. Confira o mapeamento das matrículas.")
             if scheduled_day is None:
@@ -341,7 +350,7 @@ def _agenda_batches(wanted_keys: set[tuple[str, date]]) -> list[tuple[date, date
     """Split the requested days into windows of up to DAYS_PER_QUERY days.
 
     Each window starts at a requested day, so gaps without requests are skipped, and ends
-    right after its last requested day. Teachers with requests in the window share queries.
+    right after its last requested day. Each window is a single query per source.
     """
     teachers_by_day: dict[date, set[str]] = defaultdict(set)
     for teacher, day in wanted_keys:
@@ -357,8 +366,8 @@ def _agenda_batches(wanted_keys: set[tuple[str, date]]) -> list[tuple[date, date
             teachers |= teachers_by_day[days[index]]
             index += 1
         end = days[index - 1] + timedelta(days=1)
-        ordered = sorted(teachers)
-        batches.extend((start, end, ordered[offset:offset + TEACHERS_PER_QUERY]) for offset in range(0, len(ordered), TEACHERS_PER_QUERY))
+        # Acima de um lote de docentes, a janela é lida uma única vez por data (ver _read_batch).
+        batches.append((start, end, sorted(teachers)))
     return batches
 
 
